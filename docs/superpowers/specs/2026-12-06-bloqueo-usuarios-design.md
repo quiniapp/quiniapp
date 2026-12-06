@@ -119,11 +119,15 @@ su org, puede:
 - editar a un SUPERADMIN;
 - pisar el `password_hash` de otro usuario.
 
-Propuesta:
+Decidido por el usuario (2026-12-06): se incluyen los dos arreglos en esta rama.
 
-1. **Lista blanca de campos (bajo riesgo):** número, nombre, apellido, dirección,
-   teléfono, email, usuario, tipo, tipo de cajero, comisión, deje y grupo. Valida con
-   zod y descarta el resto.
-2. **Jerarquía en la edición (cambia comportamiento):** no editar a usuarios de igual
-   o mayor nivel, y no asignar un tipo de igual o mayor nivel que el propio. A
-   decidir por el usuario.
+1. **Lista blanca de campos:** número, nombre, apellido, dirección, teléfono, email,
+   usuario, tipo, tipo de cajero, comisión, deje y grupo. Valida con zod y descarta el
+   resto. Esto incluye `disabled`, que solo cambia por el endpoint nuevo.
+2. **Jerarquía en la edición:** se edita solo a usuarios de nivel menor y dentro del
+   alcance del helper `assertCanManageUser` (el mismo del blanqueo y el bloqueo). No
+   se puede asignar un tipo de igual o mayor nivel que el propio. Esto cambia
+   comportamiento: hoy un ADMIN puede editar a un SUPERADMIN, y deja de poder.
+   La edición solo se usa desde la tabla de usuarios (`UpdateUserModal`). Ahí los
+   botones Editar, Contraseña y Bloquear aparecen solo en las filas que el usuario
+   puede gestionar. Las demás muestran solo los datos.
