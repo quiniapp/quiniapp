@@ -5,10 +5,12 @@ import { INewOrganizationEntity } from '@helper/request/organization.request';
 import { INewUserEntity } from '@helper/request/user.request';
 import { UserController } from '../../user/controller/user.controller';
 import { USER_TYPE } from '@helper/types/user.type';
+import { expireCachedSessions } from '../../session/helper/expire-cached-sessions';
 import { globalCacheManager } from 'src/cache/CacheManager';
 import {
   getOrganizationAllCacheKey,
   getOrganizationChildrenCacheKey,
+  invalidateAllOrgNetworkIds,
   invalidateOrganizations,
 } from 'src/cache/cacheInvalidation';
 
@@ -148,8 +150,10 @@ export class OrganizationController {
 
   delete = async (organization_id: string): Promise<void> => {
     try {
-      await this.repository.delete(organization_id);
+      const sessionIds = await this.repository.softDelete(organization_id);
+      expireCachedSessions(sessionIds);
       invalidateOrganizations();
+      invalidateAllOrgNetworkIds();
     } catch (error) {
       console.error('Organization delete error:', error);
       throw error instanceof Error ? error : new Error('Unknown error');

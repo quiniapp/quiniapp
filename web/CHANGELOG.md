@@ -4,6 +4,10 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-06
+
+- **Eliminar una organización avisa si falla** (`features/organizations/index.tsx`): `handleConfirmDelete` mostraba el error solo en consola; ahora también lanza un `toast.error` con el mensaje de la API (por ejemplo, que la organización por defecto no se puede eliminar).
+
 ### Changed - 2026-11-24
 
 - **El parte diario dice de qué juego es** (`functions/exportDiarioPDF.ts`): el título dentro del PDF pasa de `Parte diario` a `Quiniela · Parte diario`. El nombre del archivo no cambia.
