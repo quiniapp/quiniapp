@@ -26,6 +26,7 @@ import {
   privateSlowDown,
 } from './middlewares/rate-limit.middleware';
 import { csrfProtection } from './middlewares/csrf.middleware';
+import { serverTiming, timed } from './middlewares/server-timing.middleware';
 
 import {
   PORT,
@@ -92,6 +93,10 @@ const corsMiddleware = cors({
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-XSRF-TOKEN', 'X-Requested-With'],
 });
+
+// Server-Timing (total y auth) en todas las respuestas; primero, para que el
+// total incluya CORS, rate limit y body parsers.
+app.use(serverTiming);
 
 // Añadimos Vary para caches
 app.use((req, res, next) => {
@@ -162,7 +167,7 @@ app.use(
   privateRateLimit,
   express.json({ limit: '1mb' }),
   ensureBody,
-  isPollaAuthenticated,
+  timed('auth', isPollaAuthenticated),
   pollaRouter
 );
 app.use(
@@ -180,7 +185,7 @@ app.use(
   privateRateLimit,
   express.json({ limit: '5mb' }),
   ensureBody,
-  isAuthenticated,
+  timed('auth', isAuthenticated),
   router
 );
 app.use(

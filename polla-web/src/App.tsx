@@ -3,7 +3,7 @@ import { RouterProvider, createBrowserRouter } from 'react-router-dom';
 import { Toaster, toast } from 'react-hot-toast';
 import { queryErrorMessage } from '@/lib/queryErrors';
 import { Analytics } from '@vercel/analytics/react';
-import { SpeedInsights } from '@vercel/speed-insights/react';
+import { RouteReporter, SpeedInsightsWithRoute } from '@/components/SpeedInsightsRoute';
 import { AuthProvider } from '@/providers/AuthProvider';
 import { RoutesContent } from '@/routes/route';
 
@@ -27,7 +27,9 @@ const queryClient = new QueryClient({
   },
 });
 
-const router = createBrowserRouter(RoutesContent);
+// Ruta raíz sin path: `RouteReporter` publica el route de cada navegación para
+// Speed Insights y renderiza la ruta que corresponda.
+const router = createBrowserRouter([{ element: <RouteReporter />, children: RoutesContent }]);
 
 export const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -39,7 +41,7 @@ export const App = () => (
       {/* Vercel Speed Insights: Core Web Vitals de usuarios reales, por página.
           Se habilita con ENABLE_SPEED_INSIGHTS=true; muestreo con
           SPEED_INSIGHTS_SAMPLE_RATE (ver vite.config.ts). */}
-      {__ENABLE_SPEED_INSIGHTS__ && <SpeedInsights sampleRate={__SPEED_INSIGHTS_SAMPLE_RATE__} />}
+      {__ENABLE_SPEED_INSIGHTS__ && <SpeedInsightsWithRoute />}
     </AuthProvider>
   </QueryClientProvider>
 );

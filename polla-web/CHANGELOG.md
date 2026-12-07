@@ -4,6 +4,13 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Added - 2026-12-07 (medición de Web Vitals, fase 0 del plan de rendimiento)
+
+- **Route en Speed Insights** (`components/SpeedInsightsRoute.tsx`, `lib/speedInsightsRoute.ts`, `App.tsx`): todas las rutas quedan bajo una ruta raíz sin path cuyo elemento, `RouteReporter`, calcula el patrón de la ruta actual con `computeRoute` de `@vercel/speed-insights/react` y lo publica en un store chico (`useSyncExternalStore`). `<SpeedInsightsWithRoute />` lo pasa en la prop `route`. Por qué: sin esa prop la pestaña Routes del dashboard mostraba todo como "Unknown". Hoy ninguna ruta tiene parámetros, así que route = path. El título de cada sección sigue saliendo del `handle` más profundo (la ruta raíz no tiene `handle`).
+  - Arranca con el pathname de la carga, para que la primera medición ya lleve route. Nunca se pasa `route={null}` (el paquete lo toma como "no inyectar el script").
+- **Atribución de Web Vitals en el dispositivo** (`lib/vitalsDebug.ts`, `main.tsx`, dependencia nueva `web-vitals` 6.2): con `localStorage.setItem('vitals_debug', '1')` y recargando, cada medición de LCP, INP, CLS, FCP y TTFB queda en `window.__vitals` con el selector del elemento responsable y el desglose del tiempo, y se dibuja en un cartel (`<canvas>` de tamaño fijo, que no cuenta como LCP ni genera saltos) abajo a la izquierda. Sin la clave, `web-vitals` no se descarga (queda en su propio chunk diferido).
+  - Tests: `__tests__/speed-insights-route.test.ts`, `__tests__/vitals-debug.test.ts`.
+
 ### Changed - 2026-11-24
 
 - **El parte diario dice de qué juego es** (`src/lib/exportNames.ts`, `groupDailyReportPDF.ts`, `EditionReportDialog.tsx`, `DailyHistoryView.tsx`, `GroupEditionAccounts.tsx`): el título dentro del PDF pasa de `Parte diario` / `Parte diario de grupos` a `Polla semanal · Parte diario`, `Polla plus · Parte diario` o `Polla · Parte diario` (y `… · Parte diario de grupos`). Nuevos `pollaProductName` y `pollaDailyReportTitle`; `title` es obligatorio en `downloadGroupDailyReportPDF` y `downloadGroupRangeReportPDF`. Los nombres de archivo no cambian.

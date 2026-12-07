@@ -4,6 +4,17 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Added - 2026-12-07 (medición de Web Vitals, fase 0 del plan de rendimiento)
+
+- **Route en Speed Insights** (`components/speed-insights/index.tsx`, `lib/speedInsightsRoute.ts`, `pages/App.tsx`): todas las rutas quedan bajo una ruta raíz sin path (`id: 'Root'`) cuyo elemento, `RouteReporter`, calcula el patrón de la ruta actual con `computeRoute` de `@vercel/speed-insights/react` (la función que usa su integración de Remix) y lo publica en un store chico (`useSyncExternalStore`). `<SpeedInsightsWithRoute />` lo pasa en la prop `route`. Por qué: sin esa prop la pestaña Routes del dashboard mostraba todo como "Unknown". Hoy ninguna ruta tiene parámetros, así que route = path; las URLs que no existen se agrupan como `/[*]`.
+  - `<SpeedInsights>` sale de `ConditionalProviders` y va al final de `QueryClientProvider`: `ConditionalProviders` remonta su contenido al loguearse, y un `<SpeedInsights>` remontado no vuelve a enganchar `setRoute`, así que el route quedaba fijo en el primero.
+  - Arranca con el pathname de la carga, para que la primera medición ya lleve route. Nunca se pasa `route={null}` (el paquete lo toma como "no inyectar el script").
+- **Atribución de Web Vitals en el dispositivo** (`lib/vitalsDebug.ts`, `main.tsx`, dependencia nueva `web-vitals` 6.2): con `localStorage.setItem('vitals_debug', '1')` y recargando, cada medición de LCP, INP, CLS, FCP y TTFB queda en `window.__vitals` con el selector del elemento responsable y el desglose del tiempo, y se dibuja en un cartel abajo a la izquierda. Sirve para ver en un celular o una PC concretos lo que Speed Insights muestra como selector. Sin la clave, `web-vitals` no se descarga.
+  - El cartel es un `<canvas>` de tamaño fijo: un `<pre>` aparecía él mismo como LCP y como fuente de CLS.
+  - No usa la consola porque el build borra `console.*`.
+  - `vite.config.ts`: `web-vitals` queda fuera del grupo `vendor` para que sea un chunk diferido (en `vendor` se precargaba para todos).
+  - Tests: `__tests__/speed-insights-route.test.ts`, `__tests__/vitals-debug.test.ts`.
+
 ### Fixed - 2026-12-06 (modal de edición de usuarios)
 
 - **`UpdateUserModal` y `useUpdateUser`**: el select "Tipo de usuario" ofrece solo los tipos que el rol actual puede asignar (`canManageUserType`), más el tipo actual del usuario para que siga mostrándose; con el rol aún sin cargar no ofrece ninguno más. `useUpdateUser` suma `onError` con `toast.error(error.message)`: antes los 403/400 nuevos de la API (tipo de igual o mayor jerarquía, usuario vacío, teléfono con espacios o `+`) fallaban sin avisar.
