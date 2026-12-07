@@ -36,3 +36,26 @@ test('assertCanAssignUserType: un ADMIN no puede asignar CAPITALIST', () => {
 test('assertCanAssignUserType: un ADMIN puede asignar CASHIER', () => {
   assert.doesNotThrow(() => assertCanAssignUserType(USER_TYPE.ADMIN, USER_TYPE.CASHIER));
 });
+
+test('updateUserSchema normaliza phone: string de dígitos a número', () => {
+  assert.deepEqual(updateUserSchema.parse({ phone: '1155667788' }), { phone: 1155667788 });
+});
+
+test("updateUserSchema normaliza phone: '' a null", () => {
+  assert.deepEqual(updateUserSchema.parse({ phone: '' }), { phone: null });
+});
+
+test('updateUserSchema acepta phone numérico y null', () => {
+  assert.deepEqual(updateUserSchema.parse({ phone: 1155667788 }), { phone: 1155667788 });
+  assert.deepEqual(updateUserSchema.parse({ phone: null }), { phone: null });
+});
+
+test('updateUserSchema rechaza phone con letras o símbolos', () => {
+  assert.throws(() => updateUserSchema.parse({ phone: 'abc' }));
+  assert.throws(() => updateUserSchema.parse({ phone: '11-5566' }));
+});
+
+test('updateUserSchema deja phone ausente si no viene', () => {
+  const result = updateUserSchema.parse({ name: 'A' });
+  assert.equal('phone' in result, false);
+});

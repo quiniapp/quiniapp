@@ -91,6 +91,16 @@ export const UserSchema = z.union([
   superAdminSchema,
 ]);
 
+// El input de teléfono de la web manda string ('' al vaciarlo); la columna es BIGINT.
+const phoneSchema = z.union([
+  z.number().int(),
+  z
+    .string()
+    .regex(/^d{0,15}$/)
+    .transform((value) => (value === '' ? null : Number(value))),
+  z.null(),
+]);
+
 // Lista blanca de campos editables de un usuario (PUT /api/private/user/:id).
 // z.object descarta las claves desconocidas: password_hash, organization_id, disabled, locked_until, user_id, etc.
 export const updateUserSchema = z.object({
@@ -99,7 +109,7 @@ export const updateUserSchema = z.object({
   last_name: z.string().nullable().optional(),
   address: z.string().nullable().optional(),
   email: z.string().nullable().optional(),
-  phone: z.number().nullable().optional(),
+  phone: phoneSchema.optional(),
   username: z.string().optional(),
   user_type: z.enum(USER_TYPE).optional(),
   cashier_type: z.enum(CASHIER_TYPE).nullable().optional(),
