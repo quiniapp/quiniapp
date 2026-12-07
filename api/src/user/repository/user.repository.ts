@@ -260,7 +260,7 @@ export class UserRepository {
 
   async update(
     id: string,
-    payload: IUpdateUserEntity,
+    payload: Omit<IUpdateUserEntity, 'user_id'>,
     organization_id: string
   ): Promise<IUserEntityBack> {
     const timestamp = dayjs().toISOString();

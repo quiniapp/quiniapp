@@ -91,35 +91,19 @@ export const UserSchema = z.union([
   superAdminSchema,
 ]);
 
-const updateBaseSchema = z.object({
-  name: z.string().min(1).optional(),
-  number: z.number().nullable().optional(),
+// Lista blanca de campos editables de un usuario (PUT /api/private/user/:id).
+// z.object descarta las claves desconocidas: password_hash, organization_id, disabled, locked_until, user_id, etc.
+export const updateUserSchema = z.object({
+  number: z.number().int().nullable().optional(),
+  name: z.string().optional(),
+  last_name: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  phone: z.number().nullable().optional(),
+  username: z.string().optional(),
+  user_type: z.enum(USER_TYPE).optional(),
+  cashier_type: z.enum(CASHIER_TYPE).nullable().optional(),
+  fee: z.number().nullable().optional(),
+  fee_plus: z.number().nullable().optional(),
+  group_id: z.uuid().nullable().optional(),
 });
-
-// Schema para CASHIER con cashier_type: STREET
-const updateCashierStreetSchema = updateBaseSchema.extend({
-  fee: z.number().optional(),
-  fee_plus: z.number().optional(),
-});
-
-// Schema para CASHIER con cashier_type: PC
-const updateCashierPCSchema = updateBaseSchema.extend({
-  fee: z.number().optional(),
-  fee_plus: z.number().optional(),
-  password: z.string().min(1, 'Password is required').optional(),
-});
-
-// Schema para OWNER o ADMIN
-const updateOwnerOrAdminSchema = updateBaseSchema.extend({
-  cashier_type: z.null().optional(),
-  fee: z.null().optional(),
-  fee_plus: z.null().optional(),
-  password: z.string().min(1, 'Password is required').optional(),
-});
-
-// Unión final
-export const updateUserSchema = z.union([
-  updateCashierStreetSchema,
-  updateCashierPCSchema,
-  updateOwnerOrAdminSchema,
-]);

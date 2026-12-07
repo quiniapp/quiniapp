@@ -5,6 +5,8 @@ import { APIResponse } from '@helper/response/api_response.response';
 import { BadRequestError, ForbiddenError } from '@helper/errors';
 import { IUserEntityFront, USER_TYPE } from '@helper/types/user.type';
 import { asyncHandler } from '../../middlewares/error.middleware';
+import { updateUserSchema } from '@helper/schemas/user.schema';
+import { assertCanAssignUserType } from '../helper/user-permissions';
 
 export class UserRouter {
   public router: Router;
@@ -145,18 +147,29 @@ export class UserRouter {
       throw new BadRequestError('ID de usuario y datos de actualización requeridos');
     }
 
-    if (user?.user.user_type === USER_TYPE.CASHIER) {
-      throw new ForbiddenError('Los cajeros no pueden actualizar usuarios');
+    if (!user) {
+      throw new ForbiddenError('No autenticado');
     }
 
-    // For CAPITALIST/OWNER, resolve the user's real org_id (may be in a sub-org)
-    let targetOrgId = req.organization_id!;
-    if ([USER_TYPE.OWNER, USER_TYPE.CAPITALIST].includes(user!.user.user_type)) {
-      const targetUser = await this.controller.getByIdFromNetwork(user_id, req.organization_id!);
-      targetOrgId = targetUser.organization_id;
+    // Lista blanca: descarta password_hash, organization_id, disabled, etc.
+    const payload = updateUserSchema.parse(updateUser);
+
+    // La regla compartida (CASHIER no gestiona a nadie, jerarquía, org y grupo) cubre al target
+    const target = await this.controller.getManageableTarget(
+      {
+        user_id: user.user.user_id!,
+        user_type: user.user.user_type,
+        organization_id: req.organization_id!,
+        group_id: user.user.group_id,
+      },
+      user_id
+    );
+
+    if (payload.user_type) {
+      assertCanAssignUserType(user.user.user_type, payload.user_type);
     }
 
-    const updatedUser = await this.controller.update(user_id, updateUser, targetOrgId);
+    const updatedUser = await this.controller.update(user_id, payload, target.organization_id);
 
     const response: APIResponse<IUserEntityFront> = {
       data: {

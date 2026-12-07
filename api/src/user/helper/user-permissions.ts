@@ -9,6 +9,13 @@ interface PermissionSubject {
   group_id: string | null;
 }
 
+/** Un actor solo puede asignar tipos de usuario estrictamente por debajo del suyo. */
+export function assertCanAssignUserType(actorType: USER_TYPE, newType: USER_TYPE): void {
+  if (!canManageUserType(actorType, newType)) {
+    throw new ForbiddenError('No podés asignar un tipo de usuario de igual o mayor jerarquía');
+  }
+}
+
 /**
  * Regla de quién gestiona a quién (blanqueo, bloqueo, edición). Pura: tira ForbiddenError.
  * actorNetworkOrgIds = org del actor + descendientes; solo importa para CAPITALIST.

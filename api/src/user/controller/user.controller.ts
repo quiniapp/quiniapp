@@ -90,7 +90,7 @@ export class UserController {
 
   update = async (
     user_id: string,
-    props: IUpdateUserEntity,
+    props: Omit<IUpdateUserEntity, 'user_id'>,
     organization_id: string
   ): Promise<IUserEntityFront> => {
     const result = await this.repository.update(user_id, props, organization_id);

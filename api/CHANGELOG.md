@@ -4,6 +4,11 @@ All notable changes to the API workspace are documented in this file.
 
 ## [Unreleased]
 
+### Security - 2026-12-06
+
+- **Edición de usuarios con lista blanca y jerarquía** (`PUT /api/private/user/:id`, `src/user/route/user.route.ts`): antes el handler guardaba `req.body.updateUser` sin filtrar (`update({ ...payload })`) y solo bloqueaba a CASHIER, así que un ADMIN podía cambiarse el `user_type` a CAPITALIST, editar a un SUPERADMIN o pisar `password_hash`, `organization_id`, `disabled` o `locked_until`. Ahora el body pasa por `updateUserSchema` (`helper/schemas/user.schema.ts`), que descarta toda clave fuera de la lista blanca, y el target se resuelve con `UserController.getManageableTarget`. Si viene `user_type`, `assertCanAssignUserType` (`user-permissions.ts`) exige que sea de jerarquía estrictamente menor a la del actor. Cambios de comportamiento: un ADMIN ya no edita a un SUPERADMIN ni a otro usuario de igual o mayor nivel; nadie se edita a sí mismo por esta ruta; un SUPERADMIN/ADMIN asignado a un grupo solo edita usuarios de su grupo; un target de otra org responde 403. `controller.update` recibe `target.organization_id`. `UserController.update` y `UserRepository.update` tipan el payload sin `user_id` (el id sale de la URL). Los campos fuera de la lista (p. ej. `disabled`, que manda la web) se ignoran en silencio.
+
+
 > **Orden de despliegue (cobros de grupo + selector de ediciones):** 1) `db push` de la migración `*_polla_group_edition_movements.sql` en develop/prod, 2) desplegar la API en Railway y en Render (backup), 3) recién después la web en Vercel. Por qué: la migración borra la `polla_liquidate_group_edition` de 7 argumentos y la API nueva lee `collections`/`payments`; una API vieja (zod no estricto) descartaría en silencio el `collection`/`payment` que manda la web nueva.
 
 ### Changed - 2026-12-06
