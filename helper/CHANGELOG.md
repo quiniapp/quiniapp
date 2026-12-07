@@ -4,6 +4,14 @@ All notable changes to the Helper workspace are documented in this file.
 
 ## [Unreleased]
 
+### Added - 2026-12-06
+
+- **`setUserDisabledSchema`** (`helper/schemas/user.schema.ts`): `z.object({ disabled: z.boolean() })`, el body de `PUT /api/private/user/:id/disabled`. Lo usa la API para validar el pedido de bloquear o desbloquear.
+
+- **`updateUserSchema`** (`helper/schemas/user.schema.ts`): `z.object` con la lista blanca de campos editables de un usuario, todos opcionales: `number`, `name`, `last_name`, `address`, `email`, `phone`, `username`, `user_type`, `cashier_type`, `fee`, `fee_plus`, `group_id`. Descarta las claves desconocidas (`password_hash`, `organization_id`, `disabled`, `user_id`, etc.). El teléfono acepta número entero o string de hasta 15 dígitos (`''` pasa a `null`, `'123'` a `123`), como lo manda la web; `username: null` se omite del resultado. Reemplaza a la unión `updateUserSchema` anterior, que no usaba nadie.
+
+- **Jerarquía de usuarios compartida** (`helper/user/user-hierarchy.ts`): `USER_HIERARCHY` (OWNER 0, CAPITALIST 1, SUPERADMIN 2, ADMIN 3, CASHIER 4) y `canManageUserType(actorType, targetType)`, que es `true` solo si el actor tiene un número estrictamente menor. La API (`UserController.canManageUser`) y la web usan la misma regla.
+
 ### Added - 2026-11-24
 
 - **`IPollaUserEntityFront.cashier_code`** (`helper/polla/types/user.type.ts`): `cashier_code?: string | null`, el código `{grupo}-{número}` del pasador de un jugador; `null` en el resto. Lo trae la lista de usuarios y solo se muestra.

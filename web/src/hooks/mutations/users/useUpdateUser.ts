@@ -3,6 +3,7 @@ import { BACKEND_ROUTES } from '../../../../routes/routes';
 import { IUpdateUserEntity } from '@helper/request/user.request';
 import { IUserEntityFront } from '@helper/types/user.type';
 import { apiClient } from '@/lib/apiClient';
+import { toast } from 'react-hot-toast';
 
 const updateUser = async (payload: IUpdateUserEntity) => {
   const { user_id, ...rest } = payload;
@@ -18,6 +19,9 @@ export const useUpdateUser = () => {
     mutationFn: updateUser,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Error al editar usuario');
     },
   });
 };

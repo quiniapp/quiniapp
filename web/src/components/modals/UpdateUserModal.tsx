@@ -10,6 +10,13 @@ import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { useUpdateUser } from '@/hooks/mutations/users/useUpdateUser';
 import { ErrorMessage } from '@/components/atoms/ErrorMessage';
+import { useAuth } from '@/contexts/AuthContext';
+import { canManageUserType } from '@helper/user/user-hierarchy';
+
+const USER_TYPE_OPTIONS = [
+  { value: USER_TYPE.ADMIN, label: 'Admin' },
+  { value: USER_TYPE.CASHIER, label: 'Cajero' },
+];
 
 interface UpdateUsersModalProps {
   isOpen: boolean;
@@ -43,8 +50,15 @@ const UpdateUsersModal = ({ isOpen, onClose, user }: UpdateUsersModalProps) => {
       disabled: user?.disabled,
     },
   });
-  
+
   const { mutate: updateUser, isPending: isPendingUpdate } = useUpdateUser();
+  const { role } = useAuth();
+
+  // Solo los tipos que el rol actual puede asignar, más el tipo actual para que el select lo muestre
+  const userTypeOptions = USER_TYPE_OPTIONS.filter(
+    (option) =>
+      option.value === user?.user_type || (role !== null && canManageUserType(role, option.value))
+  );
 
   const isAvailable = useMemo(() => {
     return watch('cashier_type') !== CASHIER_TYPE.STREET;
@@ -55,11 +69,8 @@ const UpdateUsersModal = ({ isOpen, onClose, user }: UpdateUsersModalProps) => {
     return selectedUserType === USER_TYPE.ADMIN || selectedUserType === USER_TYPE.CASHIER;
   }, [selectedUserType]);
 
-  const onSubmit = (formData:IUpdateUserEntity) => {
-
-    
-    updateUser(formData)
-
+  const onSubmit = (formData: IUpdateUserEntity) => {
+    updateUser(formData);
   };
   return (
     <Modal
@@ -68,7 +79,10 @@ const UpdateUsersModal = ({ isOpen, onClose, user }: UpdateUsersModalProps) => {
       onClose={onClose}
       className="flex flex-col items-center !max-w-[95vw] sm:!max-w-[90vw] md:!max-w-[800px] w-full m-auto bg-[#060813] pt-4 sm:pt-6 md:pt-[36px]"
     >
-      <form onSubmit={handleSubmit(onSubmit)} className={'w-full py-2 sm:py-4 space-y-2 sm:space-y-4 px-2 sm:px-4'}>
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        className={'w-full py-2 sm:py-4 space-y-2 sm:space-y-4 px-2 sm:px-4'}
+      >
         <FlexCol className="items-center pt-2 gap-2 sm:gap-4">
           <Flex className="items-center justify-center gap-2 sm:gap-3 flex-col sm:flex-row w-full">
             {shouldShowNumberField && (
@@ -96,9 +110,7 @@ const UpdateUsersModal = ({ isOpen, onClose, user }: UpdateUsersModalProps) => {
                     />
                   )}
                 />
-                {errors.number?.message && (
-                  <ErrorMessage>{errors.number.message}</ErrorMessage>
-                )}
+                {errors.number?.message && <ErrorMessage>{errors.number.message}</ErrorMessage>}
               </FlexCol>
             )}
             <FlexCol className={'w-full space-y-4'}>
@@ -112,15 +124,16 @@ const UpdateUsersModal = ({ isOpen, onClose, user }: UpdateUsersModalProps) => {
                       <SelectValue placeholder="Seleccione uno" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={USER_TYPE.ADMIN}>Admin</SelectItem>
-                      <SelectItem value={USER_TYPE.CASHIER}>Cajero </SelectItem>
+                      {userTypeOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 )}
               />
-              {errors.user_type?.message && (
-                <ErrorMessage>{errors.user_type.message}</ErrorMessage>
-              )}
+              {errors.user_type?.message && <ErrorMessage>{errors.user_type.message}</ErrorMessage>}
             </FlexCol>
             <FlexCol className={'w-full space-y-4'}>
               <Label htmlFor="cashier_type">Tipo de pasador</Label>
@@ -188,9 +201,7 @@ const UpdateUsersModal = ({ isOpen, onClose, user }: UpdateUsersModalProps) => {
                   <Input id={'username'} {...field} value={field.value ?? ''} />
                 )}
               />
-              {errors.name?.message && (
-                <ErrorMessage>{errors.name.message}</ErrorMessage>
-              )}
+              {errors.name?.message && <ErrorMessage>{errors.name.message}</ErrorMessage>}
             </FlexCol>
             <FlexCol className={'w-full space-y-4'}>
               <Label htmlFor="last_name">Apellido</Label>
@@ -201,9 +212,7 @@ const UpdateUsersModal = ({ isOpen, onClose, user }: UpdateUsersModalProps) => {
                   <Input id={'last_name'} {...field} value={field.value ?? ''} />
                 )}
               />
-              {errors.last_name?.message && (
-                <ErrorMessage>{errors.last_name.message}</ErrorMessage>
-              )}
+              {errors.last_name?.message && <ErrorMessage>{errors.last_name.message}</ErrorMessage>}
             </FlexCol>
             <FlexCol className={'w-full space-y-4'}>
               <Label htmlFor="address">Dirección</Label>
@@ -214,9 +223,7 @@ const UpdateUsersModal = ({ isOpen, onClose, user }: UpdateUsersModalProps) => {
                   <Input id={'address'} {...field} value={field.value ?? ''} />
                 )}
               />
-              {errors.address?.message && (
-                <ErrorMessage>{errors.address.message}</ErrorMessage>
-              )}
+              {errors.address?.message && <ErrorMessage>{errors.address.message}</ErrorMessage>}
             </FlexCol>
           </Flex>
 
@@ -230,9 +237,7 @@ const UpdateUsersModal = ({ isOpen, onClose, user }: UpdateUsersModalProps) => {
                   <Input id={'phone'} type={'tel'} {...field} value={field.value ?? ''} />
                 )}
               />
-              {errors.phone?.message && (
-                <ErrorMessage>{errors.phone.message}</ErrorMessage>
-              )}
+              {errors.phone?.message && <ErrorMessage>{errors.phone.message}</ErrorMessage>}
             </FlexCol>
             <FlexCol className={'w-full space-y-4'}>
               <Label htmlFor="email">Email</Label>
@@ -243,9 +248,7 @@ const UpdateUsersModal = ({ isOpen, onClose, user }: UpdateUsersModalProps) => {
                   <Input id={'email'} type={'email'} {...field} value={field.value ?? ''} />
                 )}
               />
-              {errors.email?.message && (
-                <ErrorMessage>{errors.email.message}</ErrorMessage>
-              )}
+              {errors.email?.message && <ErrorMessage>{errors.email.message}</ErrorMessage>}
             </FlexCol>
           </Flex>
 
@@ -260,9 +263,7 @@ const UpdateUsersModal = ({ isOpen, onClose, user }: UpdateUsersModalProps) => {
                     <Input id={'username'} {...field} value={field.value ?? ''} />
                   )}
                 />
-                {errors.username?.message && (
-                  <ErrorMessage>{errors.username.message}</ErrorMessage>
-                )}
+                {errors.username?.message && <ErrorMessage>{errors.username.message}</ErrorMessage>}
               </FlexCol>
             </Flex>
           )}

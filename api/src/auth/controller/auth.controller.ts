@@ -2,7 +2,7 @@ import { IUserEntityBack, IUserEntityFront } from '@helper/types/user.type';
 import { AuthRepository } from '../repository/auth.repository';
 import { IAuthLogin } from '@helper/types/auth.type';
 import { parseUser } from 'api/src/user/helper/parseUser';
-import { UnauthorizedError } from '@helper/errors';
+import { UnauthorizedError, ForbiddenError } from '@helper/errors';
 import { hashPassword, comparePassword } from 'api/helper/password';
 import { SessionRepository } from 'api/src/session/repository/session.repository';
 import { AuditRepository } from 'api/src/session/repository/audit.repository';
@@ -51,6 +51,22 @@ export class AuthController {
     try {
       userData = await this.repository.getUserByUsername(username);
     } catch {
+      // Solo con la contraseña correcta se avisa que está bloqueado (no se revela a quien no la sabe)
+      const blocked = await this.repository.getDisabledUserByUsername(username);
+      if (blocked?.password_hash && (await comparePassword(password, blocked.password_hash))) {
+        await this.auditRepository.log({
+          user_id: blocked.user_id,
+          organization_id: blocked.organization_id,
+          username,
+          event_type: 'login_blocked_user',
+          success: false,
+          error_message: 'User is blocked',
+          ip_address: ipAddress,
+          user_agent: userAgent,
+        });
+        throw new ForbiddenError('Tu usuario está bloqueado. Consultá con tu administrador.');
+      }
+
       // Log failed attempt
       await this.auditRepository.log({
         username,
@@ -254,6 +270,13 @@ export class AuthController {
 
     // 5. Get user data
     const userData = await this.repository.getUserById(session.user_id);
+
+    // 5.5. Usuario bloqueado: se corta la sesión
+    if (userData.disabled) {
+      await this.sessionRepository.revoke(session.session_id, 'user_blocked');
+      expireCachedSessions([session.session_id]);
+      throw new UnauthorizedError('Tu usuario está bloqueado. Consultá con tu administrador.');
+    }
 
     // 6. Generate new tokens (rotate refresh token)
     const newAccessToken = signAccessToken(

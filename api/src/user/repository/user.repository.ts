@@ -136,7 +136,12 @@ export class UserRepository {
       .is('deleted_at', null)
       .single();
 
-    if (error) throw new Error(error.details || error.message || JSON.stringify(error));
+    if (error) {
+      // Se conserva el código de PostgREST/Postgres para que el llamador distinga "no existe"
+      throw Object.assign(new Error(error.details || error.message || JSON.stringify(error)), {
+        code: error.code,
+      });
+    }
     return data as unknown as IUserEntityBack;
   }
 
@@ -260,7 +265,7 @@ export class UserRepository {
 
   async update(
     id: string,
-    payload: IUpdateUserEntity,
+    payload: Omit<IUpdateUserEntity, 'user_id'>,
     organization_id: string
   ): Promise<IUserEntityBack> {
     const timestamp = dayjs().toISOString();
@@ -269,6 +274,18 @@ export class UserRepository {
       .update({ ...payload, edited_at: timestamp })
       .eq('user_id', id)
       .eq('organization_id', organization_id)
+      .select()
+      .single();
+    if (error) throw new Error(error.details || error.message || JSON.stringify(error));
+    return data as unknown as IUserEntityBack;
+  }
+
+  async setDisabled(userId: string, disabled: boolean): Promise<IUserEntityBack> {
+    const { data, error } = await supabase
+      .from('users')
+      .update({ disabled, edited_at: dayjs().toISOString() })
+      .eq('user_id', userId)
+      .is('deleted_at', null)
       .select()
       .single();
     if (error) throw new Error(error.details || error.message || JSON.stringify(error));

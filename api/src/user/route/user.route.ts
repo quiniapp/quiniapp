@@ -5,6 +5,8 @@ import { APIResponse } from '@helper/response/api_response.response';
 import { BadRequestError, ForbiddenError } from '@helper/errors';
 import { IUserEntityFront, USER_TYPE } from '@helper/types/user.type';
 import { asyncHandler } from '../../middlewares/error.middleware';
+import { setUserDisabledSchema, updateUserSchema } from '@helper/schemas/user.schema';
+import { assertCanAssignUserType, assertGroupUnchanged } from '../helper/user-permissions';
 
 export class UserRouter {
   public router: Router;
@@ -32,6 +34,8 @@ export class UserRouter {
     this.router.post('/assign-to-group', this.assignUserToGroupHandler);
     this.router.post('/remove-from-group', this.removeUserFromGroupHandler);
 
+    this.router.put('/:id/disabled', this.setDisabledHandler);
+
     // Standard CRUD routes
     this.router.get('/:id', this.getUserHandler);
     this.router.get('/', this.getAllUserHandler);
@@ -55,6 +59,9 @@ export class UserRouter {
     if ([USER_TYPE.ADMIN, USER_TYPE.CASHIER].includes(user!.user.user_type)) {
       throw new ForbiddenError('No tienes permisos para crear usuarios');
     }
+
+    // Nadie crea un usuario de su mismo nivel o superior (cubre también el tipo OWNER)
+    assertCanAssignUserType(user!.user.user_type, newUser.user_type);
 
     const createdUser = await this.controller.create(newUser, req.organization_id!);
 
@@ -145,18 +152,34 @@ export class UserRouter {
       throw new BadRequestError('ID de usuario y datos de actualización requeridos');
     }
 
-    if (user?.user.user_type === USER_TYPE.CASHIER) {
-      throw new ForbiddenError('Los cajeros no pueden actualizar usuarios');
+    if (!user) {
+      throw new ForbiddenError('No autenticado');
     }
 
-    // For CAPITALIST/OWNER, resolve the user's real org_id (may be in a sub-org)
-    let targetOrgId = req.organization_id!;
-    if ([USER_TYPE.OWNER, USER_TYPE.CAPITALIST].includes(user!.user.user_type)) {
-      const targetUser = await this.controller.getByIdFromNetwork(user_id, req.organization_id!);
-      targetOrgId = targetUser.organization_id;
+    // Lista blanca: descarta password_hash, organization_id, disabled, etc.
+    const payload = updateUserSchema.parse(updateUser);
+
+    // La regla compartida (CASHIER no gestiona a nadie, jerarquía, org y grupo) cubre al target
+    const target = await this.controller.getManageableTarget(
+      {
+        user_id: user.user.user_id!,
+        user_type: user.user.user_type,
+        organization_id: req.organization_id!,
+        group_id: user.user.group_id,
+      },
+      user_id
+    );
+
+    if (payload.user_type) {
+      assertCanAssignUserType(user.user.user_type, payload.user_type);
     }
 
-    const updatedUser = await this.controller.update(user_id, updateUser, targetOrgId);
+    // El grupo se mueve por /assign-to-group y /remove-from-group; acá solo se tolera el valor actual
+    assertGroupUnchanged(payload.group_id, target.group_id);
+    const changes = { ...payload };
+    delete changes.group_id;
+
+    const updatedUser = await this.controller.update(user_id, changes, target.organization_id);
 
     const response: APIResponse<IUserEntityFront> = {
       data: {
@@ -165,6 +188,39 @@ export class UserRouter {
     };
     res.status(200).json(response);
   });
+  private setDisabledHandler = asyncHandler(async (req: Request, res: Response) => {
+    const { id: user_id } = req.params;
+    const { user } = req;
+
+    if (!user_id) {
+      throw new BadRequestError('ID de usuario requerido');
+    }
+
+    if (!user) {
+      throw new ForbiddenError('No autenticado');
+    }
+
+    const { disabled } = setUserDisabledSchema.parse(req.body);
+
+    const updatedUser = await this.controller.setDisabled(
+      {
+        user_id: user.user.user_id!,
+        user_type: user.user.user_type,
+        organization_id: req.organization_id!,
+        group_id: user.user.group_id,
+      },
+      user_id,
+      disabled
+    );
+
+    const response: APIResponse<IUserEntityFront> = {
+      data: {
+        user: updatedUser,
+      },
+    };
+    res.status(200).json(response);
+  });
+
   private deleteUserHandler = asyncHandler(async (req: Request, res: Response) => {
     const { id: user_id } = req.params;
     const { user } = req;
@@ -229,6 +285,7 @@ export class UserRouter {
       user.user.user_id!,
       user.user.user_type,
       req.organization_id!,
+      user.user.group_id,
       newPassword
     );
 

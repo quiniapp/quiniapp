@@ -34,6 +34,28 @@ export class AuthRepository {
   }
 
   /**
+   * Usuario bloqueado (disabled = true) por username. Solo para avisarle que está bloqueado en el login.
+   * Los usernames activos son únicos globalmente, así que a lo sumo hay uno activo; `limit(1)` evita
+   * el error de maybeSingle si hubiera varios bloqueados.
+   */
+  async getDisabledUserByUsername(username: string): Promise<IUserEntityBack | null> {
+    const { data, error } = await supabase
+      .from('users')
+      .select('*')
+      .eq('username', username)
+      .is('deleted_at', null)
+      .eq('disabled', true)
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      console.error('[AuthRepository] getDisabledUserByUsername failed:', error);
+      return null;
+    }
+    return (data as IUserEntityBack | null) ?? null;
+  }
+
+  /**
    * Get user by ID
    */
   async getUserById(userId: string): Promise<IUserEntityBack> {
