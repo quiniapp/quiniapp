@@ -21,11 +21,18 @@ const setAuthCookies = (res: Response, tokens: IPollaLoginResult) => {
     tokens.refreshToken,
     pollaCookieOptions(POLLA_SESSION_CONFIG.REFRESH_TOKEN_MAX_AGE_MS)
   );
+  // Pista legible desde JS (sin token): hasta cuándo vale el access token.
+  res.cookie(
+    POLLA_SESSION_CONFIG.HINT_COOKIE_NAME,
+    String(Date.now() + POLLA_SESSION_CONFIG.ACCESS_TOKEN_MAX_AGE_MS),
+    { ...pollaCookieOptions(POLLA_SESSION_CONFIG.REFRESH_TOKEN_MAX_AGE_MS), httpOnly: false }
+  );
 };
 
 const clearAuthCookies = (res: Response) => {
   res.clearCookie(POLLA_SESSION_CONFIG.ACCESS_TOKEN_COOKIE_NAME, { path: '/' });
   res.clearCookie(POLLA_SESSION_CONFIG.REFRESH_TOKEN_COOKIE_NAME, { path: '/' });
+  res.clearCookie(POLLA_SESSION_CONFIG.HINT_COOKIE_NAME, { path: '/' });
 };
 
 export class PollaAuthRouter {
