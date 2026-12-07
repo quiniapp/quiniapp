@@ -96,7 +96,7 @@ const phoneSchema = z.union([
   z.number().int(),
   z
     .string()
-    .regex(/^d{0,15}$/)
+    .regex(/^[0-9]{0,15}$/)
     .transform((value) => (value === '' ? null : Number(value))),
   z.null(),
 ]);
