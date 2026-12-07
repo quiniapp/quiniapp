@@ -5,7 +5,7 @@ import { APIResponse } from '@helper/response/api_response.response';
 import { BadRequestError, ForbiddenError } from '@helper/errors';
 import { IUserEntityFront, USER_TYPE } from '@helper/types/user.type';
 import { asyncHandler } from '../../middlewares/error.middleware';
-import { updateUserSchema } from '@helper/schemas/user.schema';
+import { setUserDisabledSchema, updateUserSchema } from '@helper/schemas/user.schema';
 import { assertCanAssignUserType, assertGroupUnchanged } from '../helper/user-permissions';
 
 export class UserRouter {
@@ -33,6 +33,8 @@ export class UserRouter {
     this.router.get('/assignable', this.getAssignableUsersHandler);
     this.router.post('/assign-to-group', this.assignUserToGroupHandler);
     this.router.post('/remove-from-group', this.removeUserFromGroupHandler);
+
+    this.router.put('/:id/disabled', this.setDisabledHandler);
 
     // Standard CRUD routes
     this.router.get('/:id', this.getUserHandler);
@@ -183,6 +185,39 @@ export class UserRouter {
     };
     res.status(200).json(response);
   });
+  private setDisabledHandler = asyncHandler(async (req: Request, res: Response) => {
+    const { id: user_id } = req.params;
+    const { user } = req;
+
+    if (!user_id) {
+      throw new BadRequestError('ID de usuario requerido');
+    }
+
+    if (!user) {
+      throw new ForbiddenError('No autenticado');
+    }
+
+    const { disabled } = setUserDisabledSchema.parse(req.body);
+
+    const updatedUser = await this.controller.setDisabled(
+      {
+        user_id: user.user.user_id!,
+        user_type: user.user.user_type,
+        organization_id: req.organization_id!,
+        group_id: user.user.group_id,
+      },
+      user_id,
+      disabled
+    );
+
+    const response: APIResponse<IUserEntityFront> = {
+      data: {
+        user: updatedUser,
+      },
+    };
+    res.status(200).json(response);
+  });
+
   private deleteUserHandler = asyncHandler(async (req: Request, res: Response) => {
     const { id: user_id } = req.params;
     const { user } = req;

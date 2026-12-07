@@ -275,6 +275,18 @@ export class UserRepository {
     return data as unknown as IUserEntityBack;
   }
 
+  async setDisabled(userId: string, disabled: boolean): Promise<IUserEntityBack> {
+    const { data, error } = await supabase
+      .from('users')
+      .update({ disabled, edited_at: dayjs().toISOString() })
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .select()
+      .single();
+    if (error) throw new Error(error.details || error.message || JSON.stringify(error));
+    return data as unknown as IUserEntityBack;
+  }
+
   async delete(id: string, organization_id: string): Promise<IUserEntityBack> {
     const timestamp = dayjs().toISOString();
     const { data, error } = await supabase

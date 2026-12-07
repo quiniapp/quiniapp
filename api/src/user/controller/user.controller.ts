@@ -25,6 +25,8 @@ import {
 import { SessionRepository } from 'api/src/session/repository/session.repository';
 import { AuditRepository } from 'api/src/session/repository/audit.repository';
 import { AuthRepository } from 'api/src/auth/repository/auth.repository';
+import { sessionCache } from 'api/src/session/cache/session.cache';
+import { expireCachedSessions } from 'api/src/session/helper/expire-cached-sessions';
 // import { generateEmail } from 'helper/generateEmail';
 
 export class UserController {
@@ -149,6 +151,45 @@ export class UserController {
         : [];
     assertCanManageUser(actor, target, actorNetworkOrgIds);
     return target;
+  };
+
+  /**
+   * Bloquea o desbloquea a un usuario. Al bloquear corta sus sesiones (base, memoria y SSE).
+   */
+  setDisabled = async (
+    actor: {
+      user_id: string;
+      user_type: USER_TYPE;
+      organization_id: string;
+      group_id: string | null;
+    },
+    targetUserId: string,
+    disabled: boolean
+  ): Promise<IUserEntityFront> => {
+    const target = await this.getManageableTarget(actor, targetUserId);
+
+    const updated = await this.repository.setDisabled(targetUserId, disabled);
+
+    if (disabled && !target.disabled) {
+      // Los ids se leen antes de revocar: la revocación no toca el cache en memoria
+      const sessionIds = sessionCache.getSessionIdsByUserId(targetUserId);
+      await new SessionRepository().revokeAllUserSessions(targetUserId, 'user_blocked');
+      expireCachedSessions(sessionIds);
+    }
+
+    await new AuditRepository().log({
+      user_id: targetUserId,
+      organization_id: target.organization_id,
+      event_type: disabled ? 'user_blocked' : 'user_unblocked',
+      success: true,
+      metadata: {
+        admin_user_id: actor.user_id,
+        admin_user_type: actor.user_type,
+        target_user_type: target.user_type,
+      },
+    });
+
+    return parseUser(updated);
   };
 
   // ============= PASSWORD MANAGEMENT (Phase 3) =============

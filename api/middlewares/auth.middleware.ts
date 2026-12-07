@@ -91,6 +91,11 @@ export const isAuthenticated = asyncHandler(
     // 5. Get fresh user data from database
     const userData = await authRepository.getUserById(decoded.user_id);
 
+    // Un usuario bloqueado queda afuera aunque esta instancia aún tenga su sesión en memoria
+    if (userData.disabled) {
+      throw new UnauthorizedError('Tu usuario está bloqueado. Consultá con tu administrador.');
+    }
+
     // 6. Attach user to request
     req.user = {
       user: parseUser(userData),

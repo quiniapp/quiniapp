@@ -123,3 +123,6 @@ export const updateUserSchema = updateUserBaseSchema.transform(({ username, ...r
   // username null (cajeros STREET) equivale a "sin cambio": la clave se omite
   username == null ? rest : { ...rest, username }
 );
+
+// Bloqueo / desbloqueo de un usuario (PUT /api/private/user/:id/disabled)
+export const setUserDisabledSchema = z.object({ disabled: z.boolean() });
