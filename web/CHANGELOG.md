@@ -44,9 +44,9 @@ Antes, toda ruta privada esperaba a `auth/validate` sin pintar nada (`#root` vac
   - El refresh proactivo se programa desde la pista (un minuto antes del vencimiento, con jitter) en lugar de cada 13–14 min fijos.
   - Al volver a una pestaña dormida con el token vencido, se renueva enseguida.
   - El `user` mantiene la misma referencia si no cambió: el polling de validate cada 5 min ya no re-renderiza a todos.
-  - El timer del refresh proactivo no se reprograma después de un logout (un refresh en vuelo al desmontar), y si la pista no se renueva reintenta cada 30 s, no cada 5 s.
+  - El timer del refresh proactivo no se reprograma después de un logout (un refresh en vuelo al desmontar). Si la pista no se renueva reintenta cada 30 s, no cada 5 s. Sin pista (API anterior a la 1b) no hay timer: antes quedaba en loop de refresh cada 5 s; ahora alcanza con el polling de validate.
 - **Desfase de reloj** (`lib/sessionHint.ts`):
-  - Después de cada login o refresh se guarda la diferencia con el reloj del servidor (`qa_clock_skew`).
+  - Después de cada login o refresh se guarda la diferencia con el reloj del servidor (`qa_clock_skew`), solo si la respuesta trajo una pista nueva. Calibrar contra una pista vieja guardaba un desfase falso.
   - El arranque la aplica: con un teléfono con la hora corrida, el arranque llamaría a validate con el token vencido (o a refresh con el vigente).
   - Si la pista dice "vigente" pero validate da 401, se prueba refresh antes de desloguear.
 - **Pestañas sincronizadas** (`AuthProvider`, evento `storage` sobre el snapshot): un logout en una pestaña lleva a las demás al login; un login (o un cambio de usuario) en otra pestaña se toma con validate. Si el usuario cambia, se vacía la caché de queries: no quedan datos del anterior.

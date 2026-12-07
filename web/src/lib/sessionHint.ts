@@ -46,10 +46,14 @@ export function serverNow(): number {
  * refresh, cuando la pista vale "ahora del servidor + ACCESS_TOKEN_MS". Un
  * teléfono con la hora corrida, sin esto, llamaría a validate con el token vencido
  * (o a refresh con el token vigente) en cada arranque.
+ *
+ * `before`: la pista antes del login o refresh. Si no cambió, la respuesta no
+ * trajo pista nueva (una API sin la cookie) y calibrar contra la vieja daría un
+ * desfase falso, que además quedaría guardado: se deja el que estaba.
  */
-export function calibrateClockSkew(): void {
+export function calibrateClockSkew(before?: number): void {
   const hint = readHint();
-  if (!hint) return;
+  if (!hint || hint === before) return;
   try {
     localStorage.setItem(CLOCK_SKEW_KEY, String(Math.round(hint - ACCESS_TOKEN_MS - Date.now())));
   } catch {

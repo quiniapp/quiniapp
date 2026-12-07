@@ -49,7 +49,7 @@ export function startAuthBoot(): void {
     ?.then(({ kind, status }) => {
       const outcome = classifyStatus(status);
       if (kind === 'refresh') {
-        if (outcome === 'ok') calibrateClockSkew();
+        if (outcome === 'ok') calibrateClockSkew(boot.hint);
         if (outcome === 'denied') clearHint();
       }
       if (outcome === 'ok') ROUTE_DATA[route]?.();

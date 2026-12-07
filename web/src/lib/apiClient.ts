@@ -156,7 +156,7 @@ class ApiClient {
         : await attempt();
 
     if (result.outcome === 'ok') {
-      calibrateClockSkew();
+      calibrateClockSkew(before);
       if (result.user) dispatchAuthSession(result.user);
     } else if (result.outcome === 'denied') {
       clearHint();

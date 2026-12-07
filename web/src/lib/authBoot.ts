@@ -24,6 +24,8 @@ export interface AuthBoot {
   kind: BootKind;
   /** Había cookie de pista al cargar la página. */
   hasHint: boolean;
+  /** Valor de la pista al cargar la página (0 sin pista). */
+  hint?: number;
   /** Llamada en curso; no existe con `kind: 'none'`. */
   promise?: Promise<BootResponse>;
 }
@@ -71,5 +73,11 @@ export function computeBootKind(pathname: string): BootKind {
  * y sin promesa: el que llama hace la llamada.
  */
 export function getAuthBoot(): AuthBoot {
-  return window.__authBoot ?? { kind: computeBootKind(location.pathname), hasHint: readHint() > 0 };
+  return (
+    window.__authBoot ?? {
+      kind: computeBootKind(location.pathname),
+      hasHint: readHint() > 0,
+      hint: readHint(),
+    }
+  );
 }

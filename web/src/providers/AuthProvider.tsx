@@ -23,6 +23,7 @@ import {
   clearHint,
   isAccessFresh,
   msUntilProactiveRefresh,
+  readHint,
 } from '@/lib/sessionHint';
 import {
   clearSnapshot,
@@ -140,13 +141,14 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   const login = useCallback(
     async (payload: LoginPayload) => {
       setLoading(true);
+      const before = readHint();
       try {
         // Sin refresh ante 401: un 401 acá es "usuario o contraseña incorrectos"
         const userData = await apiClient.post<SessionUser>(BACKEND_ROUTES.auth.login, payload, {
           _skipRefreshRetry: true,
         });
         if (!userData) throw new Error('Respuesta inválida del servidor');
-        calibrateClockSkew();
+        calibrateClockSkew(before);
         setSession(userData);
         setSessionTick((t) => t + 1);
       } catch (err) {
@@ -270,9 +272,11 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
 
   // Refresh proactivo un minuto antes de que venza el access token (según la pista).
   // Con varias pestañas, el Web Lock de apiClient deja que lo haga una sola; las
-  // demás ven la pista renovada y solo reprograman.
+  // demás ven la pista renovada y solo reprograman. Sin pista (API anterior a la
+  // cookie) no hay vencimiento que mirar: el timer quedaría en loop de refresh
+  // cada 5 s; alcanza con el polling de validate, que renueva si hace falta.
   useEffect(() => {
-    if (!isAuth) return;
+    if (!isAuth || !readHint()) return;
     let timer: number | undefined;
     // Un refresh en vuelo puede terminar después del cleanup: no reprogramar
     let cancelled = false;
@@ -287,12 +291,16 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
         if (result.outcome === 'denied') return dropSession();
         if (result.outcome === 'unavailable') return schedule(REFRESH_RETRY_MS);
         if (result.user) return; // el evento de sesión reprograma vía sessionTick
-        // ok sin pista renovada (cookie ilegible): no insistir cada 5 s
-        schedule(msUntilProactiveRefresh() > 5_000 ? nextDelay() : REFRESH_RETRY_MS);
+        schedule(nextDelay());
       }, delay);
     };
-    // Jitter de hasta 15 s para que las pestañas no se despierten juntas
-    const nextDelay = () => Math.max(5_000, msUntilProactiveRefresh() - Math.random() * 15_000);
+    // Jitter de hasta 15 s para que las pestañas no se despierten juntas. Con la
+    // pista vencida (un refresh que no la renovó, cookie ilegible) se reintenta
+    // cada 30 s, no cada 5: los requests igual renuevan solos ante un 401.
+    const nextDelay = () =>
+      isAccessFresh()
+        ? Math.max(5_000, msUntilProactiveRefresh() - Math.random() * 15_000)
+        : REFRESH_RETRY_MS;
 
     schedule(nextDelay());
     return () => {

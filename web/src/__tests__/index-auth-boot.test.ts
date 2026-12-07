@@ -64,7 +64,7 @@ describe('script de arranque de index.html', () => {
 
   it('sin pista en /login no llama a nada y muestra el shell de login', () => {
     const { boot, attributes, fetchMock } = runBoot({ pathname: '/login' });
-    expect(boot).toEqual({ kind: 'none', hasHint: false });
+    expect(boot).toEqual({ kind: 'none', hasHint: false, hint: 0 });
     expect(attributes['data-auth']).toBe('none');
     expect(fetchMock).not.toHaveBeenCalled();
   });

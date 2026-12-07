@@ -8,6 +8,7 @@ import {
 } from '@/lib/authBoot';
 import {
   calibrateClockSkew,
+  CLOCK_SKEW_KEY,
   clearHint,
   hintRenewedSince,
   isAccessFresh,
@@ -77,6 +78,13 @@ describe('pista de sesión', () => {
     expect(skew).toBeLessThan(121_000);
   });
 
+  it('no calibra si la pista no cambió (la respuesta no trajo una nueva)', () => {
+    env.storage.set(CLOCK_SKEW_KEY, '5000');
+    env.document.cookie = hintIn(-60_000); // pista vieja, vencida
+    calibrateClockSkew(readHint());
+    expect(env.storage.get(CLOCK_SKEW_KEY)).toBe('5000');
+  });
+
   it('clearHint la borra', () => {
     env.document.cookie = hintIn(60_000);
     clearHint();
@@ -96,7 +104,8 @@ describe('computeBootKind / getAuthBoot', () => {
 
   it('sin script inline calcula el tipo y no trae promesa', () => {
     env.document.cookie = hintIn(10 * 60_000);
-    expect(getAuthBoot()).toEqual({ kind: 'validate', hasHint: true });
+    expect(getAuthBoot()).toMatchObject({ kind: 'validate', hasHint: true });
+    expect(getAuthBoot().hint).toBe(readHint());
   });
 });
 
