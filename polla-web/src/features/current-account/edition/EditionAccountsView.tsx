@@ -5,7 +5,7 @@ import { useAuth } from '@/providers/AuthContext';
 import { useDrawCatalogs } from '@/hooks/fetchs/useCatalogs';
 import { useDoneEditionAccounts, useEditionAccountList } from '@/hooks/fetchs/usePollaData';
 import { flattenPages } from '@/hooks/useApi';
-import { EmptyState, ErrorState } from '@/components/PageHeader';
+import { EmptyState, ErrorState, LoadingState } from '@/components/PageHeader';
 import { InfiniteList } from '@/components/InfiniteList';
 import { Badge } from '@/components/ui/badge';
 import { owedSummary } from '../format';
@@ -92,7 +92,7 @@ export const EditionAccountsView = () => {
         {pending.isError && !pending.data ? (
           <ErrorState onRetry={() => void pending.refetch()} />
         ) : !pending.data ? (
-          <EmptyState message="Cargando…" />
+          <LoadingState />
         ) : pendingRows.length === 0 ? (
           <EmptyState message="No hay pollas por liquidar." />
         ) : (
@@ -111,7 +111,7 @@ export const EditionAccountsView = () => {
         {done.isError && !done.data ? (
           <ErrorState onRetry={() => void done.refetch()} />
         ) : !done.data ? (
-          <EmptyState message="Cargando…" />
+          <LoadingState />
         ) : doneRows.length === 0 ? (
           <EmptyState message="Todavía no hay liquidaciones realizadas." />
         ) : (

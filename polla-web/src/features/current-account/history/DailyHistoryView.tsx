@@ -15,7 +15,7 @@ import {
 import { useAuth } from '@/providers/AuthContext';
 import { useCurrentAccountsOfDay } from '@/hooks/fetchs/usePollaData';
 import { useGroups } from '@/hooks/fetchs/useCatalogs';
-import { EmptyState, PageHeader } from '@/components/PageHeader';
+import { EmptyState, PageHeader, LoadingState } from '@/components/PageHeader';
 import { UserSearchPicker } from '@/components/UserSearchPicker';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -321,7 +321,11 @@ export const DailyHistoryView = () => {
       </p>
 
       {rows.length === 0 ? (
-        <EmptyState message={isFetching ? 'Cargando…' : 'No hay movimientos para esa fecha.'} />
+        isFetching ? (
+          <LoadingState />
+        ) : (
+          <EmptyState message="No hay movimientos para esa fecha." />
+        )
       ) : (
         <>
           {/* Mobile: tarjetas. La planilla tiene 12 columnas. */}

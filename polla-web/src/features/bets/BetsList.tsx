@@ -11,7 +11,7 @@ import {
   pollaBetGameStatus,
 } from '@helper/polla/types/game.type';
 import { BetNumbers } from '@/components/BetNumbers';
-import { EmptyState } from '@/components/PageHeader';
+import { EmptyState, LoadingState } from '@/components/PageHeader';
 import { InfiniteList } from '@/components/InfiniteList';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -147,7 +147,7 @@ export const BetsList = ({
   editionStatusOf,
 }: BetsListProps) => {
   if (rows.length === 0) {
-    return <EmptyState message={isFetching ? 'Cargando…' : 'No hay jugadas para mostrar'} />;
+    return isFetching ? <LoadingState /> : <EmptyState message="No hay jugadas para mostrar" />;
   }
 
   const selectBox = (row: IPollaBetListItem, className?: string) =>
