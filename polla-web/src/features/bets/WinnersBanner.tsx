@@ -1,7 +1,7 @@
 import { useWinners } from '@/hooks/fetchs/usePollaData';
 import { fmtMoney } from './format';
 
-/** Ganadores de la edición elegida, con su premio. */
+/** Ganadores de la edición elegida, con su premio. Va justo arriba de la lista. */
 export const WinnersBanner = ({ editionId }: { editionId: string }) => {
   const { data: winners } = useWinners(editionId || null);
 

@@ -30,6 +30,7 @@ import {
   useEditionsByIds,
   useRefreshBets,
   useUser,
+  useWinnersLoading,
 } from '@/hooks/fetchs/usePollaData';
 import { useGroups } from '@/hooks/fetchs/useCatalogs';
 import {
@@ -105,6 +106,7 @@ export const ManageBetsPage = () => {
     editionStatusOf,
     fetchEdition,
   } = useBetsEdition({ limit: 10, fetchMore: true });
+  const winnersLoading = useWinnersLoading(editionId);
 
   const canManage = Boolean(role && isPollaAdminRole(role));
   const isSuper = Boolean(role && isPollaSuperRole(role));
@@ -553,12 +555,12 @@ export const ManageBetsPage = () => {
 
   return (
     <div>
-      <WinnersBanner editionId={editionId} />
-
       {/* Los filtros ocupan el ancho completo en mobile y se acomodan en línea
           desde sm: en 320px cualquier ancho fijo desborda. */}
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-        <div className="flex min-w-0 flex-col gap-1 sm:min-w-[260px]">
+        {/* Ancho fijo desde sm: con el ancho del rótulo, la fila cambiaba de alto al
+            llegar la edición y empujaba la lista. El rótulo largo se trunca. */}
+        <div className="flex min-w-0 flex-col gap-1 sm:w-[440px] sm:max-w-full">
           <Label>Edición</Label>
           <EditionSelect {...editionSelect} />
           <EditionPool edition={selectedEdition} showCount />
@@ -799,10 +801,11 @@ export const ManageBetsPage = () => {
         </div>
       )}
 
+      <WinnersBanner editionId={editionId} />
       <BetsList
-        rows={rows}
+        rows={winnersLoading ? [] : rows}
         totalCount={totalCount}
-        isFetching={isFetching}
+        isFetching={isFetching || winnersLoading}
         hasNextPage={Boolean(hasNextPage)}
         isFetchingNextPage={isFetchingNextPage}
         fetchNextPage={fetchNextPage}

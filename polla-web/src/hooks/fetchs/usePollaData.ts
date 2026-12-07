@@ -247,6 +247,14 @@ export const useWinners = (editionId: string | null) =>
     { enabled: Boolean(editionId) }
   );
 
+/**
+ * Si la consulta de ganadores todavía no respondió. Las pantallas siguen
+ * mostrando la lista como "cargando" hasta entonces, para que el banner y la
+ * lista aparezcan juntos: si el banner llegaba después, empujaba la tabla entera
+ * (CLS 0.81 en Jugadas).
+ */
+export const useWinnersLoading = (editionId: string) => useWinners(editionId || null).isLoading;
+
 /** Números de un ticket propio para repetirlo. */
 export const useBetToRepeat = (ticketNumber: string | null) =>
   useApiQuery<IPollaBetToRepeat>(
