@@ -3,6 +3,7 @@ import { supabase } from '@database/db.connection';
 import dayjs from 'dayjs';
 import { DEFAULT_ORG_ID } from 'envs';
 import { AppError, ForbiddenError } from '@helper/errors';
+import { userCache } from '../../session/cache/user.cache';
 
 export class OrganizationRepository {
   async getById(id: string): Promise<IOrganizationEntityBack> {
@@ -130,6 +131,8 @@ export class OrganizationRepository {
     const { error } = await supabase.rpc('hard_delete_organization', {
       p_org_id: id,
     });
+    // Borra a los usuarios de la organización y de sus grupos: no se sabe cuáles estaban en cache.
+    userCache.clear();
 
     if (error) throw error;
   }
@@ -146,6 +149,8 @@ export class OrganizationRepository {
     const { data, error } = await supabase.rpc('soft_delete_organization', {
       p_org_id: id,
     });
+    // Da de baja a los usuarios de la organización y de sus grupos.
+    userCache.clear();
 
     if (error) {
       if (error.code === 'P0002') {

@@ -26,6 +26,7 @@ import {
   privateSlowDown,
 } from './middlewares/rate-limit.middleware';
 import { csrfProtection } from './middlewares/csrf.middleware';
+import { compressResponses } from './middlewares/compression.middleware';
 
 import {
   PORT,
@@ -100,6 +101,9 @@ app.use((req, res, next) => {
 });
 // También responde los preflight (OPTIONS → 204). Express 5 ya no acepta `app.options('*')`.
 app.use(corsMiddleware);
+
+// Brotli o gzip según Accept-Encoding, desde 1 KB y sin server-sent events.
+app.use(compressResponses);
 
 // Express 5 (body-parser 2) deja `req.body` en undefined cuando no hay cuerpo JSON
 // (GET/DELETE, o un POST sin Content-Type). Los handlers esperan `{}`, como en Express 4.
