@@ -19,7 +19,7 @@
         "supabase:test:status": "cd supabase-test && npx supabase status"
     },
     "dependencies": {
-        "@supabase/supabase-js": "^2.119.2",
+        "@supabase/supabase-js": "^2.120.0",
         "bcrypt": "^6.0.0",
         "compression": "^1.8.2",
         "cookie-parser": "^1.4.7",
