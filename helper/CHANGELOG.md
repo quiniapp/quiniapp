@@ -4,6 +4,10 @@ All notable changes to the Helper workspace are documented in this file.
 
 ## [Unreleased]
 
+### Added - 2026-12-06
+
+- **Jerarquía de usuarios compartida** (`helper/user/user-hierarchy.ts`): `USER_HIERARCHY` (OWNER 0, CAPITALIST 1, SUPERADMIN 2, ADMIN 3, CASHIER 4) y `canManageUserType(actorType, targetType)`, que es `true` solo si el actor tiene un número estrictamente menor. La API (`UserController.canManageUser`) y la web usan la misma regla.
+
 ### Added - 2026-11-24
 
 - **`IPollaUserEntityFront.cashier_code`** (`helper/polla/types/user.type.ts`): `cashier_code?: string | null`, el código `{grupo}-{número}` del pasador de un jugador; `null` en el resto. Lo trae la lista de usuarios y solo se muestra.

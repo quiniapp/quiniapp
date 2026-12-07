@@ -6,6 +6,7 @@ import {
   IUpdateUserEntity,
 } from '@helper/request/user.request';
 import { IUserEntityFront, IUserWithSessionFront, USER_TYPE } from '@helper/types/user.type';
+import { canManageUserType } from '@helper/user/user-hierarchy';
 import { parseUser } from '../helper/parseUser';
 import { buildUserForDB } from '../helper/userBase';
 import { UnauthorizedError, BadRequestError, ForbiddenError } from '@helper/errors';
@@ -20,16 +21,6 @@ import { AuditRepository } from 'api/src/session/repository/audit.repository';
 import { AuthRepository } from 'api/src/auth/repository/auth.repository';
 // import { generateEmail } from 'helper/generateEmail';
 
-// User hierarchy levels for permission checks
-// Lower number = higher privilege
-const USER_HIERARCHY: Record<USER_TYPE, number> = {
-  [USER_TYPE.OWNER]: 0,
-  [USER_TYPE.CAPITALIST]: 1,
-  [USER_TYPE.SUPERADMIN]: 2,
-  [USER_TYPE.ADMIN]: 3,
-  [USER_TYPE.CASHIER]: 4,
-};
-
 export class UserController {
   private repository = new UserRepository();
 
@@ -38,7 +29,7 @@ export class UserController {
    * Returns true if admin has higher privilege than target
    */
   canManageUser = (adminType: USER_TYPE, targetType: USER_TYPE): boolean => {
-    return USER_HIERARCHY[adminType] < USER_HIERARCHY[targetType];
+    return canManageUserType(adminType, targetType);
   };
 
   create = async (newUser: INewUserEntity, organization_id: string): Promise<IUserEntityFront> => {
