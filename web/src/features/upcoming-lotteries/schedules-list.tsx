@@ -19,7 +19,8 @@ interface ScheduleRadioListProps {
 export const ScheduleRadioList = ({ selectedSchedule, handleSchedule }: ScheduleRadioListProps) => {
   const { data: schedules, isLoading } = useSchedules();
 
-  if (isLoading) return <SkeletonList row={2} />;
+  // Una fila, como la lista real: con dos, la tarjeta de Quinielas saltaba al cargar.
+  if (isLoading) return <SkeletonList row={1} />;
   return (
     <RadioGroup
       className="flex justify-between gap-2 md:gap-4"
@@ -33,7 +34,7 @@ export const ScheduleRadioList = ({ selectedSchedule, handleSchedule }: Schedule
           value={schedule.schedule_id}
           label={`${schedule.name} (${schedule.time.slice(0, 5)})`}
           labelClassName="1440:text-sm text-xs"
-          className='gap-1 sm:gap-2 2xl:gap-4'
+          className="gap-1 sm:gap-2 2xl:gap-4"
         />
       ))}
     </RadioGroup>

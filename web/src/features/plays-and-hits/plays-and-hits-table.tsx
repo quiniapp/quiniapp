@@ -18,6 +18,7 @@ import { useInfiniteBets } from '@/hooks/fetchs/plays/useInfiniteBets';
 import { betTypeAndPlaceLabel } from '@helper/functions/betTypeDictionary';
 import { formatBetNumber } from '@helper/functions/formatBetNumber';
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll';
+import { Skeleton } from '@/components/ui/skeleton';
 
 type Props = {
   onTotalsUpdate?: (totalAmount?: number, totalPrize?: number) => void;
@@ -89,24 +90,19 @@ const PlaysAndHitsTable: React.FC<Props> = ({ onTotalsUpdate }) => {
     onTotalsUpdate?.(toFinite(agg?.totalAmount, 0), toFinite(agg?.totalPrize, 0));
   }, [data, onTotalsUpdate]);
 
-  if (isLoading) {
-    return (
-      <div className="flex-1 flex items-center justify-center p-8">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        <span className="ml-2 text-sm">Cargando datos...</span>
-      </div>
-    );
-  }
+  // Mientras carga se muestra la misma tabla con filas de relleno, no un spinner
+  // centrado: así el encabezado no se mueve y las filas entran en su lugar (CLS).
   return (
     // 👇 Este es el root del scroll + el ref usado en el IO
     <div
       ref={setScrollRoot}
       className="flex-1 min-h-40 max-h-full overflow-y-auto overflow-x-hidden w-full"
+      aria-busy={isLoading}
     >
       {/* ===== DESKTOP/TABLET ===== */}
       <div className="hidden md:block overflow-x-auto w-full">
         <Table className="w-full min-w-[900px]">
-          <TableCaption className={!bets?.length ? '' : 'hidden'}>
+          <TableCaption className={!isLoading && !bets?.length ? '' : 'hidden'}>
             No se encontraron jugadas
           </TableCaption>
 
@@ -142,6 +138,7 @@ const PlaysAndHitsTable: React.FC<Props> = ({ onTotalsUpdate }) => {
             </TableRow>
           </TableHeader>
           <TableBody>
+            {isLoading && <SkeletonRowsDesktop />}
             {bets?.map((bet: IBetEntityFront, index: number) => (
               <BetRowDesktop
                 key={bet?.bet_id ?? `row-${index}`}
@@ -176,7 +173,8 @@ const PlaysAndHitsTable: React.FC<Props> = ({ onTotalsUpdate }) => {
 
       {/* ===== MOBILE ===== */}
       <div className="md:hidden space-y-3 p-2">
-        {(!bets || bets.length === 0) && (
+        {isLoading && <SkeletonCardsMobile />}
+        {!isLoading && (!bets || bets.length === 0) && (
           <p className="text-center text-sm text-muted-foreground">No se encontraron jugadas</p>
         )}
 
@@ -206,6 +204,25 @@ const PlaysAndHitsTable: React.FC<Props> = ({ onTotalsUpdate }) => {
     </div>
   );
 };
+
+const SKELETON_ROWS = Array.from({ length: 10 }, (_, i) => i);
+const SKELETON_CARDS = Array.from({ length: 3 }, (_, i) => i);
+
+/** Filas de relleno con el alto de una fila real, mientras carga la primera página. */
+const SkeletonRowsDesktop = memo(function SkeletonRowsDesktop() {
+  return SKELETON_ROWS.map((i) => (
+    <TableRow key={i} className="h-[49px]">
+      <TableCell colSpan={9} className="px-2 sm:px-3">
+        <Skeleton className="h-4 w-full" />
+      </TableCell>
+    </TableRow>
+  ));
+});
+
+/** Tarjetas de relleno con el alto aproximado de `BetRowMobile`. */
+const SkeletonCardsMobile = memo(function SkeletonCardsMobile() {
+  return SKELETON_CARDS.map((i) => <Skeleton key={i} className="h-[236px] rounded-xl" />);
+});
 
 /** Subcomponente para fila label → valor */
 const Field = memo<{
