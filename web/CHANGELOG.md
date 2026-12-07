@@ -4,6 +4,61 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-07 (arranque y auth, fase 3 del plan de rendimiento)
+
+Desplegar **después** de la API con la fase 1b (cookie de pista `qa_hint` y refresh que devuelve `user`). Con una API vieja funciona, pero hace llamadas de más.
+
+Antes, toda ruta privada esperaba a `auth/validate` sin pintar nada (`#root` vacío hasta ejecutar todo el JS). Con el access token vencido eran tres llamadas en serie: validate 401 → refresh → validate. Medido en local con red lenta, con la sesión válida y el access token vencido: primer arranque, de 3 llamadas a 1 y la app pasa de 4,1 s a 3,7 s; recarga, de 1,5 s a 1,06 s. En producción cada llamada cuesta 0,5–2 s.
+
+- **Shell estático y arranque de auth en `index.html`**:
+  - Un script inline lee la cookie de pista antes de descargar el JS.
+  - Según la pista, dispara `validate` (access vigente), `refresh` (vencido, o sin pista fuera de `/login`, para las sesiones de antes de la pista) o nada (sin pista en `/login`). La promesa queda en `window.__authBoot`.
+  - Marca `html[data-auth]`, que elige entre dos shells con estilos inline dentro de `#root`: el de la app (espejo de `LayoutSkeleton`, con el logo del sidebar y el reloj) y el del login (logo, "Iniciar Sesión" y la imagen de fondo, que son los elementos LCP según los selectors).
+  - `<link rel="preload">` del logo.
+  - React reemplaza el shell en el primer render.
+  - La regla del script es la misma que la de `lib/sessionHint.ts` y `lib/authBoot.ts`.
+- **Refresh entre pestañas** (`lib/apiClient.ts`):
+  - Single-flight por pestaña: todos los 401 esperan el mismo refresh.
+  - Web Lock `qa-auth-refresh` entre pestañas, compartido con el script de `index.html`.
+  - La pestaña que espera el lock y ve la pista renovada no repite el refresh: usa las cookies nuevas.
+  - Por qué: con dos pestañas refrescando a la vez, la que pierde presentaba un token ya rotado, y la Polla lo trata como reuso y revoca la sesión.
+  - Sin Web Locks (navegadores viejos), un 401 del refresh con la pista ya renovada cuenta como ok.
+- **Refresh clasificado** (`lib/apiClient.ts`, `lib/authBoot.ts`):
+  - Solo 401/403 deslogean.
+  - 429, 5xx, timeout (10 s), red caída o un 502 del proxy no deslogean: el request falla con `SESSION_UNAVAILABLE` (503) y la sesión sigue.
+  - Antes, cualquier respuesta no OK del refresh deslogueaba, y un 429 se tomaba como éxito.
+  - Un refresh rechazado borra la pista.
+- **El usuario del refresh llega al `AuthProvider`** (evento `auth:session` en `lib/authEvents.ts`): no hace falta llamar a validate después de renovar.
+- **Timeout de 15 s en GET** (`apiClient.get` y `fetchRaw`), con error `TIMEOUT`. Una cancelación del que llama (TanStack Query) no se confunde con un timeout.
+- **Los requests esperan al refresh del arranque** (`apiClient.setBootGate`): sin esto, cada query de la primera pantalla recibía 401 y pedía su propio refresh.
+- **`AuthProvider` con snapshot** (`lib/sessionSnapshot.ts`, `providers/AuthProvider.tsx`):
+  - Con pista y snapshot de la visita anterior en `localStorage` (`qa_session_v1`), la app se pinta al instante con ese usuario (sesión optimista, `optimisticAuth`) mientras el servidor confirma.
+  - El snapshot guarda solo los campos de la UI: nada de teléfono, mail, dirección ni datos de login. Se borra en logout y cuando el servidor rechaza la sesión.
+  - Si la API no responde: con snapshot se sigue en la app; sin él, se reintenta a los 2, 5 y 10 s antes de mandar al login.
+  - Con el access vencido según la pista, validate va directo a refresh (una llamada).
+  - El refresh proactivo se programa desde la pista (un minuto antes del vencimiento, con jitter) en lugar de cada 13–14 min fijos.
+  - Al volver a una pestaña dormida con el token vencido, se renueva enseguida.
+  - El `user` mantiene la misma referencia si no cambió: el polling de validate cada 5 min ya no re-renderiza a todos.
+- **Desfase de reloj** (`lib/sessionHint.ts`):
+  - Después de cada login o refresh se guarda la diferencia con el reloj del servidor (`qa_clock_skew`).
+  - El arranque la aplica: con un teléfono con la hora corrida, el arranque llamaría a validate con el token vencido (o a refresh con el vigente).
+  - Si la pista dice "vigente" pero validate da 401, se prueba refresh antes de desloguear.
+- **Login sin refresh ante 401** (`AuthProvider.login` con `_skipRefreshRetry`): antes una contraseña incorrecta disparaba un refresh, y el mensaje que se mostraba era el de ese refresh fallido. Ahora se muestra el de la API (incluye bloqueo por intentos).
+- **Headers** (`apiClient`): los del que llama se suman a los base. Antes los reemplazaban y se perdía `X-Requested-With`.
+- **Guard** (`protected/protected-routes.tsx`): con snapshot renderiza la app sin esperar; sin snapshot, `LayoutSkeleton` mientras responde el arranque.
+- **Chunks y datos en paralelo con la auth**:
+  - `lib/startAuthBoot.ts`, llamado en `main.tsx` antes del primer render, precarga ya mismo el chunk del Layout y el de la ruta actual.
+  - Apenas la sesión responde ok, precarga los datos de la ruta. Hoy solo `/make-plays`: turnos y quinielas del día, `schedule-lottery` y todas las quinielas.
+  - `hooks/fetchs/lottery/useLotteries.ts`, `schedule/useSchedules.ts` y `schedule-lottery/useScheduleLottery.ts` exportan sus `queryOptions` (misma clave y fetcher para el hook y la precarga, con `queryClient.query`, que reemplaza a `prefetchQuery`, deprecado).
+  - `hooks/usePrefetchRoute.ts` exporta `prefetchRouteChunk`. El mapa de rutas se corrige: `/lotteries` precargaba la página de "Quinielas a jugarse"; se suman `/upcoming-lotteries` y `/organizations`.
+  - El `Suspense` del Layout usa `LayoutSkeleton` (igual al shell) en lugar de un spinner a pantalla completa.
+- **Árbol estable** (`pages/App.tsx`, `components/layout/index.tsx`):
+  - Se elimina `ConditionalProviders`, que remontaba toda la app (router incluido) al confirmarse la sesión.
+  - `ClockProvider` pasa al Layout, el único lugar que lo usa.
+  - Se borran `providers/modal-provider.tsx` y `contexts/modal-context.tsx`, que no tenían consumidores.
+  - `queryClient` se mueve a `lib/queryClient.ts`, para que la precarga lo use sin un import circular con las rutas. `pages/App.tsx` lo reexporta.
+- Tests: `__tests__/index-auth-boot.test.ts` (corre el script real de `index.html` en un contexto aislado), `__tests__/api-client-refresh.test.ts`, `__tests__/session-boot.test.ts`, y el helper `__tests__/browser-env.ts`.
+
 ### Fixed - 2026-12-07 (CLS e INP, fase 2 del plan de rendimiento)
 
 Arreglos chicos guiados por los selectors de Speed Insights (30 días al 7-dic).

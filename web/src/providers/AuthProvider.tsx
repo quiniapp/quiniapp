@@ -1,79 +1,143 @@
 import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { IUserEntityFront, USER_TYPE } from '@helper/types/user.type';
+import { USER_TYPE } from '@helper/types/user.type';
 import { AuthContext, AuthContextValue, LoginPayload } from '@/contexts/AuthContext';
 import { BACKEND_ROUTES } from '../../routes/routes';
-import { VALIDATE_ON_VISIBILITY, VALIDATE_INTERVAL_MS, VISIBILITY_MIN_GAP_MS } from '@helper/config/session.config';
+import {
+  VALIDATE_ON_VISIBILITY,
+  VALIDATE_INTERVAL_MS,
+  VISIBILITY_MIN_GAP_MS,
+} from '@helper/config/session.config';
 import { apiClient, ApiError } from '@/lib/apiClient';
-import { AUTH_EXPIRED_EVENT } from '@/lib/authEvents';
+import { AUTH_EXPIRED_EVENT, AUTH_SESSION_EVENT } from '@/lib/authEvents';
+import {
+  BootResponse,
+  classifyStatus,
+  getAuthBoot,
+  SessionOutcome,
+  SessionUser,
+  sessionUserFrom,
+} from '@/lib/authBoot';
+import {
+  calibrateClockSkew,
+  clearHint,
+  isAccessFresh,
+  msUntilProactiveRefresh,
+} from '@/lib/sessionHint';
+import { clearSnapshot, readSnapshot, sameUser, writeSnapshot } from '@/lib/sessionSnapshot';
 
-// Auto-refresh access token every 13-14 minutes (random to avoid thundering herd)
-const AUTO_REFRESH_INTERVAL_MS = (13 + Math.random()) * 60 * 1000;
+/** Reintentos del arranque cuando la API no responde (5xx, red, timeout). */
+const BOOT_RETRY_DELAYS_MS = [2_000, 5_000, 10_000];
+/** Si el refresh proactivo no pudo hablar con la API, se reintenta en este tiempo. */
+const REFRESH_RETRY_MS = 30_000;
 
-// Extended user type with organization_id from validate endpoint
-interface UserWithOrg extends IUserEntityFront {
-  organization_id: string;
-  group_id: string;
+type SessionCheck = { outcome: SessionOutcome; user?: SessionUser };
+
+/**
+ * Estado inicial: con pista de sesión y snapshot, la app se pinta al instante con
+ * el usuario de la visita anterior (sesión "optimista") mientras el servidor
+ * confirma. Sin snapshot, se espera la llamada del arranque; sin pista en /login,
+ * no hay nada que esperar.
+ */
+function initialSession() {
+  const boot = getAuthBoot();
+  const snapshot = boot.kind !== 'none' && boot.hasHint ? readSnapshot() : null;
+  return { boot, snapshot };
 }
 
 export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const queryClient = useQueryClient();
-  const [user, setUser] = useState<IUserEntityFront | null>(null);
-  const [role, setRole] = useState<USER_TYPE | null>(null);
-  const [organizationId, setOrganizationId] = useState<string | null>(null);
-  const [groupId, setGroupId] = useState<string | null>(null);
-  const [isAuth, setIsAuth] = useState(false);
-  const [optimisticAuth] = useState(() => sessionStorage.getItem('auth_hint') === '1');
-  const [loading, setLoading] = useState(true);
+  const [initial] = useState(initialSession);
 
-  const refreshIntervalRef = useRef<number | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(initial.snapshot);
+  const [isAuth, setIsAuth] = useState(initial.snapshot !== null);
+  // true mientras la sesión mostrada sale del snapshot y el servidor no la confirmó
+  const [optimisticAuth, setOptimisticAuth] = useState(initial.snapshot !== null);
+  const [loading, setLoading] = useState(initial.snapshot === null && initial.boot.kind !== 'none');
+  // Cambia con cada login/refresh: reprograma el refresh proactivo
+  const [sessionTick, setSessionTick] = useState(0);
+
   const lastValidateRef = useRef<number>(0);
+  const userRef = useRef<SessionUser | null>(initial.snapshot);
 
-  const setSession = useCallback((u: UserWithOrg | null) => {
+  const setSession = useCallback((u: SessionUser | null) => {
+    setOptimisticAuth(false);
     if (u) {
-      setUser(u);
-      setRole(u.user_type);
-      setOrganizationId(u.organization_id);
-      setGroupId(u.group_id ?? null);
+      // Mismo usuario → misma referencia: nadie re-renderiza por el polling de validate
+      if (!sameUser(userRef.current, u)) {
+        userRef.current = u;
+        setUser(u);
+        writeSnapshot(u);
+      }
       setIsAuth(true);
-      sessionStorage.setItem('auth_hint', '1');
     } else {
+      userRef.current = null;
       setUser(null);
-      setRole(null);
-      setOrganizationId(null);
-      setGroupId(null);
       setIsAuth(false);
-      sessionStorage.removeItem('auth_hint');
+      clearSnapshot();
     }
   }, []);
+
+  /** Sesión rechazada por el servidor: limpiar todo lo local, sin llamar a logout. */
+  const dropSession = useCallback(() => {
+    clearHint();
+    queryClient.clear();
+    setSession(null);
+  }, [queryClient, setSession]);
+
+  /**
+   * Pregunta al servidor por la sesión. Con el access vigente según la pista va a
+   * validate; vencido, directo a refresh (que devuelve el usuario): una llamada en
+   * lugar de validate 401 → refresh → validate.
+   */
+  const checkSession = useCallback(async (): Promise<SessionCheck> => {
+    if (!isAccessFresh()) {
+      const result = await apiClient.refreshSession();
+      // Sin usuario solo si otra pestaña renovó: si no lo tenemos, se pide a validate
+      if (result.outcome !== 'ok' || result.user || userRef.current) return result;
+    }
+    try {
+      const u = await apiClient.get<SessionUser>(BACKEND_ROUTES.auth.validate);
+      return u ? { outcome: 'ok', user: u } : { outcome: 'unavailable' };
+    } catch (err) {
+      // El 401 ya pasó por refresh dentro de apiClient: si llega acá, fue rechazado
+      if (err instanceof ApiError && err.statusCode === 401) return { outcome: 'denied' };
+      return { outcome: 'unavailable' };
+    }
+  }, []);
+
+  const applyCheck = useCallback(
+    (check: SessionCheck) => {
+      if (check.outcome === 'ok') {
+        if (check.user) setSession(check.user);
+        else setOptimisticAuth(false); // otra pestaña renovó; el usuario llega por validate
+      } else if (check.outcome === 'denied') {
+        dropSession();
+      }
+      // 'unavailable': no desconectar; el intervalo o el reintento vuelven a probar
+    },
+    [setSession, dropSession]
+  );
 
   const validate = useCallback(async () => {
     const now = Date.now();
     if (now - lastValidateRef.current < 1500) return; // anti-spam local
     lastValidateRef.current = now;
-
-    try {
-      const user = await apiClient.get<UserWithOrg>(BACKEND_ROUTES.auth.validate);
-      if (!user) throw new Error('Respuesta inválida del servidor');
-      setSession(user);
-    } catch (err) {
-      if (err instanceof ApiError && err.statusCode === 401) {
-        setSession(null);
-      }
-      // Otros errores (red, 5xx): no desconectar, el intervalo siguiente reintentará
-    } finally {
-      setLoading(false);
-    }
-  }, [setSession]);
+    applyCheck(await checkSession());
+  }, [applyCheck, checkSession]);
 
   const login = useCallback(
     async (payload: LoginPayload) => {
       setLoading(true);
       try {
-        // Login now returns organization_id directly — no need for a validate() round-trip
-        const userData = await apiClient.post<UserWithOrg>(BACKEND_ROUTES.auth.login, payload);
+        // Sin refresh ante 401: un 401 acá es "usuario o contraseña incorrectos"
+        const userData = await apiClient.post<SessionUser>(BACKEND_ROUTES.auth.login, payload, {
+          _skipRefreshRetry: true,
+        });
         if (!userData) throw new Error('Respuesta inválida del servidor');
+        calibrateClockSkew();
         setSession(userData);
+        setSessionTick((t) => t + 1);
       } catch (err) {
         if (err instanceof ApiError) throw new Error(err.message);
         throw err;
@@ -88,14 +152,13 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
     async (logoutAll: boolean = false) => {
       setLoading(true);
       try {
-        const endpoint = logoutAll
-          ? BACKEND_ROUTES.auth.logoutAll
-          : BACKEND_ROUTES.auth.logout;
+        const endpoint = logoutAll ? BACKEND_ROUTES.auth.logoutAll : BACKEND_ROUTES.auth.logout;
         await apiClient.post(endpoint, undefined, { _skipRefreshRetry: true });
       } catch {
         // no-op - even if logout fails on server, clear local session
       } finally {
         // Clear all TanStack Query cache to prevent data leakage between users
+        clearHint();
         queryClient.clear();
         setSession(null);
         setLoading(false);
@@ -104,34 +167,75 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
     [setSession, queryClient]
   );
 
-  const refreshAccessToken = useCallback(async () => {
-    try {
-      // safeRefresh checks isRefreshing mutex to prevent concurrent refresh attempts
-      // that would trigger token-reuse detection and revoke all sessions
-      await apiClient.safeRefresh();
-    } catch (error) {
-      // Refresh failed - session likely expired or no refresh token (old session)
-      console.warn('[Auth] Refresh token failed, logging out:', error);
-      void logout();
-    }
-  }, [logout]);
+  const role: USER_TYPE | null = user?.user_type ?? null;
+  const organizationId = user?.organization_id ?? null;
+  const groupId = user?.group_id ?? null;
 
   const hasRole = useCallback((...roles: USER_TYPE[]) => !!role && roles.includes(role), [role]);
 
-  // Escuchar evento auth:expired disparado por apiClient cuando el refresh falla.
-  // En este caso el token ya no existe — no llamamos al server logout, solo limpiamos estado local.
+  // apiClient avisa: refresh rechazado (sesión muerta) o refresh ok con usuario
   useEffect(() => {
-    const handleAuthExpired = () => {
+    const onExpired = () => {
       queryClient.clear();
       setSession(null);
     };
-    window.addEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
-    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+    const onSession = (event: Event) => {
+      const u = (event as CustomEvent<SessionUser>).detail;
+      if (u) setSession(u);
+      setSessionTick((t) => t + 1);
+    };
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    window.addEventListener(AUTH_SESSION_EVENT, onSession);
+    return () => {
+      window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
+      window.removeEventListener(AUTH_SESSION_EVENT, onSession);
+    };
   }, [queryClient, setSession]);
 
-  // Primer validate al montar
+  // Arranque: consumir la llamada que hizo index.html (o hacerla si no corrió)
   useEffect(() => {
-    void validate();
+    const { boot } = initial;
+    if (boot.kind === 'none') return;
+    let cancelled = false;
+    let retryTimer: number | undefined;
+
+    const fromBoot = async (res: BootResponse): Promise<SessionCheck> => {
+      const outcome = classifyStatus(res.status);
+      // validate 401 con pista "vigente" (reloj corrido, sesión rotada): probar refresh
+      if (res.kind === 'validate' && outcome === 'denied') return apiClient.refreshSession();
+      const bootUser = sessionUserFrom(res.body);
+      if (outcome === 'ok' && !bootUser) return checkSession();
+      return { outcome, user: bootUser ?? undefined };
+    };
+
+    const run = async (attempt: number) => {
+      const check =
+        attempt === 0 && boot.promise ? await fromBoot(await boot.promise) : await checkSession();
+      if (cancelled) return;
+      lastValidateRef.current = Date.now();
+      applyCheck(check);
+      if (check.outcome === 'ok') setSessionTick((t) => t + 1);
+
+      if (check.outcome !== 'unavailable') {
+        setLoading(false);
+        return;
+      }
+      // API caída: con snapshot se sigue mostrando la app; sin él, se reintenta antes
+      // de mandar al login (que no sirve de nada si el servidor no responde).
+      const delay = BOOT_RETRY_DELAYS_MS[attempt];
+      if (userRef.current || delay === undefined) {
+        setLoading(false);
+        return;
+      }
+      retryTimer = window.setTimeout(() => void run(attempt + 1), delay);
+    };
+
+    void run(0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(retryTimer);
+    };
+    // Solo al montar: `initial` no cambia
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -146,52 +250,50 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   // Polling periódico — detecta sesión expirada o revocada cada VALIDATE_INTERVAL_MS
   useEffect(() => {
     if (!isAuth) return;
-
-    const interval = window.setInterval(() => {
-      void validate();
-    }, VALIDATE_INTERVAL_MS);
-
+    const interval = window.setInterval(() => void validate(), VALIDATE_INTERVAL_MS);
     return () => window.clearInterval(interval);
   }, [isAuth, validate]);
 
-  // Auto-refresh de access token (cada 13-14 minutos)
-  // Access token expira a los 15 minutos, refrescamos antes
+  // Refresh proactivo un minuto antes de que venza el access token (según la pista).
+  // Con varias pestañas, el Web Lock de apiClient deja que lo haga una sola; las
+  // demás ven la pista renovada y solo reprograman.
   useEffect(() => {
-    if (refreshIntervalRef.current) window.clearInterval(refreshIntervalRef.current);
+    if (!isAuth) return;
+    let timer: number | undefined;
 
-    if (isAuth) {
-      refreshIntervalRef.current = window.setInterval(() => {
-        void refreshAccessToken();
-      }, AUTO_REFRESH_INTERVAL_MS) as unknown as number;
-    }
-
-    return () => {
-      if (refreshIntervalRef.current) window.clearInterval(refreshIntervalRef.current);
+    const schedule = (delay: number) => {
+      timer = window.setTimeout(async () => {
+        // Otra pestaña (o el arranque) ya renovó: solo reprogramar
+        if (msUntilProactiveRefresh() > 5_000) return schedule(nextDelay());
+        const result = await apiClient.refreshSession();
+        if (result.outcome === 'denied') return dropSession();
+        if (result.outcome === 'unavailable') return schedule(REFRESH_RETRY_MS);
+        if (result.user) return; // el evento de sesión reprograma vía sessionTick
+        schedule(nextDelay());
+      }, delay);
     };
-  }, [isAuth, refreshAccessToken]);
+    // Jitter de hasta 15 s para que las pestañas no se despierten juntas
+    const nextDelay = () => Math.max(5_000, msUntilProactiveRefresh() - Math.random() * 15_000);
 
-  // Revalidate al volver a la pestaña/ventana con throttle
-  // Backend maneja el sliding window, solo validamos para actualizar UI
+    schedule(nextDelay());
+    return () => window.clearTimeout(timer);
+  }, [isAuth, sessionTick, dropSession]);
+
+  // Revalidar al volver a la pestaña/ventana con throttle
   useEffect(() => {
     if (!VALIDATE_ON_VISIBILITY) return;
 
     const onVisibilityOrFocus = () => {
-      if (!isAuth) return;
-
+      if (!isAuth || document.visibilityState !== 'visible') return;
       const now = Date.now();
-
-      // Validar como máximo cada VISIBILITY_MIN_GAP_MS
-      if (
-        document.visibilityState === 'visible' &&
-        now - lastValidateRef.current >= VISIBILITY_MIN_GAP_MS
-      ) {
+      // Con el token vencido (pestaña dormida) se renueva ya; si no, cada VISIBILITY_MIN_GAP_MS
+      if (!isAccessFresh() || now - lastValidateRef.current >= VISIBILITY_MIN_GAP_MS) {
         void validate();
       }
     };
 
     document.addEventListener('visibilitychange', onVisibilityOrFocus);
     window.addEventListener('focus', onVisibilityOrFocus);
-
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityOrFocus);
       window.removeEventListener('focus', onVisibilityOrFocus);
@@ -212,7 +314,19 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       validate,
       hasRole,
     }),
-    [isAuth, optimisticAuth, loading, user, role, organizationId, groupId, login, logout, validate, hasRole]
+    [
+      isAuth,
+      optimisticAuth,
+      loading,
+      user,
+      role,
+      organizationId,
+      groupId,
+      login,
+      logout,
+      validate,
+      hasRole,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
