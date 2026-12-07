@@ -1,5 +1,10 @@
 import { useCallback } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   IPollaUserEntityFront,
   IPollaUserOption,
@@ -31,6 +36,8 @@ import {
 import { apiClient } from '@/lib/apiClient';
 import { BACKEND_ROUTES } from '@/routes/backend-routes';
 import {
+  apiInfiniteQueryOptions,
+  apiQueryOptions,
   PollaPage,
   QueryParams,
   useApiCursorQuery,
@@ -112,12 +119,15 @@ export const useUserSearch = (
 // --------------------------------------------------------------- ediciones
 
 /** Las ediciones alimentan combos además de su propia pantalla. */
-export const useEditions = (params: QueryParams = {}) =>
-  useApiQuery<PollaPage<IPollaEditionEntityFront>>(
+export const editionsQueryOptions = (params: QueryParams = {}) =>
+  apiQueryOptions<PollaPage<IPollaEditionEntityFront>>(
     ['polla-editions'],
     BACKEND_ROUTES.edition.base,
     { limit: 100, ...params }
   );
+
+export const useEditions = (params: QueryParams = {}) =>
+  useQuery({ ...editionsQueryOptions(params), placeholderData: keepPreviousData });
 
 export const useEditionList = (params: QueryParams = {}) =>
   useApiInfiniteQuery<IPollaEditionEntityFront>(
@@ -135,16 +145,22 @@ export const useEditionList = (params: QueryParams = {}) =>
  * OFFSET: es aceptable porque las ediciones son un conjunto chico y acotado
  * (una por semana por organización).
  */
+export const editionPagesQueryOptions = (params: QueryParams, limit: number) =>
+  apiInfiniteQueryOptions<IPollaEditionEntityFront>(
+    ['polla-editions', 'select'],
+    BACKEND_ROUTES.edition.base,
+    params,
+    limit
+  );
+
 export const useEditionPages = (
   params: QueryParams = {},
   { limit, fetchMore }: { limit: number; fetchMore: boolean }
 ) => {
-  const query = useApiInfiniteQuery<IPollaEditionEntityFront>(
-    ['polla-editions', 'select'],
-    BACKEND_ROUTES.edition.base,
-    params,
-    { limit, keepPrevious: true }
-  );
+  const query = useInfiniteQuery({
+    ...editionPagesQueryOptions(params, limit),
+    placeholderData: keepPreviousData,
+  });
   // Estable: el selector la tiene en las dependencias de su observer.
   const { fetchNextPage: fetchNext } = query;
   const fetchNextPage = useCallback(
