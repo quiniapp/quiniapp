@@ -1,17 +1,12 @@
 import { lazy, Suspense } from 'react';
 import { Navigate } from 'react-router-dom';
 import { LoadingFallback } from '@/components/molecules/LoadingFallback';
+import { LayoutSkeleton } from '@/components/skeletons/LayoutSkeleton';
 
 // Eager imports (necesarios inmediatamente)
 import LoginPage from '@/features/login';
 import ProtectedRoute from '@/protected/protected-routes.tsx';
 import { ROUTES } from '@/types/routes.type';
-
-// Prefetch chunks for returning users in parallel with validate()
-if (sessionStorage.getItem('auth_hint') === '1') {
-  void import('@/components/layout');
-  void import('@/pages/MakePlays');
-}
 
 // Lazy imports (cargados bajo demanda)
 const Layout = lazy(() => import('@/components/layout'));
@@ -55,7 +50,8 @@ export const RoutesContent = [
     id: 'MainLayout',
     element: (
       <ProtectedRoute>
-        <Suspense fallback={<LoadingFallback fullScreen />}>
+        {/* Mismo aspecto que el shell de index.html: sin saltos mientras llega el chunk */}
+        <Suspense fallback={<LayoutSkeleton />}>
           <Layout />
         </Suspense>
       </ProtectedRoute>

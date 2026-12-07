@@ -1,6 +1,6 @@
 // src/auth/authFetch.ts
 
-import { queryClient } from '@/pages/App';
+import { queryClient } from '@/lib/queryClient';
 import { authKeys } from './auth.keys';
 
 let logoutFn: null | (() => Promise<void>) = null;
