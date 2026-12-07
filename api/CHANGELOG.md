@@ -8,6 +8,20 @@ All notable changes to the API workspace are documented in this file.
 
 > **Despliegue (bloqueo de usuarios):** sin migración. Desplegar la API antes que la web: el botón Bloquear llama a una ruta nueva (`PUT /user/:id/disabled`) y una API vieja responde 404. La API nueva tiene que llegar a todas las instancias (Railway y Render), porque solo el middleware nuevo revisa `disabled`.
 
+### Changed - 2026-12-07 (auth sin viajes extra a la base, fase 1a del plan de rendimiento)
+
+- **Cache del usuario en el middleware de QuiniApp** (`src/session/cache/user.cache.ts`, `middlewares/auth.middleware.ts`): `isAuthenticated` ya no lee `users` en cada request. `userCache` guarda el usuario por `user_id` con relectura en segundo plano: hasta 5 s lo sirve de memoria, entre 5 y 30 s lo sirve y lo relee sin hacer esperar al request, y pasados 30 s espera a la base. Lecturas simultáneas comparten una consulta. Por qué: cada viaje a Supabase (São Paulo) desde Railway (US East) cuesta 200–350 ms y se pagaba en cada request autenticado.
+  - **Invalidación**: los repositorios invalidan la entrada en cada escritura a `users` (`UserRepository.update`, `setDisabled`, `delete`, `deleteFailedUser`, `assignToGroup`, `removeFromGroup`; `AuthRepository.incrementFailedAttempts`, `resetFailedAttempts`, `lockAccount`, `unlockAccount`, `updateLoginMetadata`, `updatePassword`), y la baja de una organización (`OrganizationRepository.delete` y `softDelete`) vacía el cache entero. Una lectura que empezó antes de la escritura no vuelve a llenar el cache con el valor viejo.
+  - **Bloqueo y bajas**: el chequeo de `disabled` sigue en cada request. En la misma instancia, bloquear, cambiar el rol o dar de baja vale desde el request siguiente. En otra instancia (el backup de Render) tarda como mucho 5 s más un request. Si falla la relectura en segundo plano (por ejemplo, el usuario se dio de baja), la entrada se descarta y el request siguiente espera a la base.
+  - **`AuthRepository.getSessionUser`**: lee solo las columnas que usa `parseUser` más las obligatorias del tipo, sin `password_hash` ni los demás campos de contraseña, para que no queden en memoria. `getUserById` no cambia.
+  - En un cache miss de la sesión, sesión y usuario se leen en paralelo.
+  - Tests con `node:test`: `src/session/cache/user.cache.test.ts` (relectura en segundo plano, vencimiento, consultas compartidas, invalidación durante una lectura, errores, tope de entradas).
+- **Middleware de Polla en paralelo** (`src/polla/middleware/polla-auth.middleware.ts`): sesión y usuario se leen con `Promise.all` (antes, uno detrás del otro), y la escritura de actividad de la sesión (`touchSession`, como mucho una por minuto) ya no se espera: si falla, se registra y la intenta el request siguiente. Ahorra uno o dos viajes a la base por request.
+
+### Added - 2026-12-07 (compresión)
+
+- **Compresión de respuestas** (`src/middlewares/compression.middleware.ts`, `src/index.ts`, dependencia nueva `compression` 1.8): brotli (calidad 4) o gzip según `Accept-Encoding`, desde 1 KB, después de CORS. Los server-sent events quedan afuera (hoy no hay ninguno). En local, la lista de usuarios de Polla pasa de 29.938 a 2.938 bytes. El proxy de Vercel ya descomprime y no reenvía `Content-Encoding`, así que no cambia nada para el navegador hasta el rewrite externo (fase 5). Tests: `src/middlewares/compression.middleware.test.ts`.
+
 ### Added - 2026-12-07 (Server-Timing, fase 0 del plan de rendimiento)
 
 - **Cabecera `Server-Timing` en todas las respuestas** (`src/middlewares/server-timing.middleware.ts`, `src/index.ts`): `total` (desde que el request entra hasta que se escriben las cabeceras, incluye CORS, rate limit y body parsers) y `auth`, la duración de `isAuthenticated` / `isPollaAuthenticated`, medida envolviéndolos con `timed('auth', …)` sin tocarlos por dentro. Se ve en la pestaña Network del navegador (Timing) y separa el tiempo de la API del de la red y el proxy de Vercel. Solo lleva duraciones, ningún dato del request. Por qué: es la línea de base para medir el cache de usuario y el refresh sin bcrypt de la fase 1.

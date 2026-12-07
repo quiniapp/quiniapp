@@ -21,6 +21,7 @@
     "dependencies": {
         "@supabase/supabase-js": "^2.119.2",
         "bcrypt": "^6.0.0",
+        "compression": "^1.8.2",
         "cookie-parser": "^1.4.7",
         "cors": "^2.8.6",
         "dayjs": "^1.11.23",
@@ -38,6 +39,7 @@
     },
     "devDependencies": {
         "@types/bcrypt": "^6.0.0",
+        "@types/compression": "^1.8.1",
         "@types/cookie-parser": "^1.4.10",
         "@types/cors": "^2.8.19",
         "@types/express": "^5.0.6",

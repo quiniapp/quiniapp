@@ -2,6 +2,37 @@ import { IAuthLogin } from '@helper/types/auth.type';
 import { UnauthorizedError, InternalServerError } from '@helper/errors';
 import { supabase } from '@database/db.connection';
 import { IUserEntityBack } from '@helper/types/user.type';
+import { userCache } from 'api/src/session/cache/user.cache';
+
+/**
+ * Columnas del usuario que necesita el middleware de auth: todo lo que usa
+ * `parseUser` más las obligatorias del tipo. Sin `password_hash` ni los demás
+ * campos de contraseña, para que no queden en el cache en memoria.
+ */
+const SESSION_USER_COLUMNS = [
+  'user_id',
+  'number',
+  'user_type',
+  'name',
+  'organization_id',
+  'group_id',
+  'username',
+  'last_name',
+  'address',
+  'phone',
+  'email',
+  'disabled',
+  'created_at',
+  'edited_at',
+  'deleted_at',
+  'failed_login_attempts',
+  'locked_until',
+  'last_login_at',
+  'last_login_ip',
+  'cashier_type',
+  'fee',
+  'fee_plus',
+].join(', ');
 
 export class AuthRepository {
   /**
@@ -74,12 +105,32 @@ export class AuthRepository {
   }
 
   /**
+   * Usuario para el middleware de auth (`isAuthenticated`), sin campos de contraseña.
+   * Lo lee `userCache`; tira UnauthorizedError si no existe o está dado de baja.
+   */
+  async getSessionUser(userId: string): Promise<IUserEntityBack> {
+    const { data, error } = await supabase
+      .from('users')
+      .select(SESSION_USER_COLUMNS)
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .single();
+
+    if (error || !data) {
+      throw new UnauthorizedError('Usuario no encontrado');
+    }
+
+    return data as unknown as IUserEntityBack;
+  }
+
+  /**
    * Increment failed login attempts
    */
   async incrementFailedAttempts(userId: string): Promise<void> {
     const { error } = await supabase.rpc('increment_failed_attempts', {
       p_user_id: userId,
     });
+    userCache.invalidate(userId);
     if (error) {
       console.error('[AuthRepository] increment_failed_attempts RPC failed:', error);
     }
@@ -96,6 +147,7 @@ export class AuthRepository {
         locked_until: null,
       })
       .eq('user_id', userId);
+    userCache.invalidate(userId);
 
     if (error) {
       console.error('[AuthRepository] Failed to reset failed attempts:', error);
@@ -112,6 +164,7 @@ export class AuthRepository {
         locked_until: lockUntil.toISOString(),
       })
       .eq('user_id', userId);
+    userCache.invalidate(userId);
 
     if (error) {
       console.error('[AuthRepository] Failed to lock account:', error);
@@ -131,6 +184,7 @@ export class AuthRepository {
         failed_login_attempts: 0,
       })
       .eq('user_id', userId);
+    userCache.invalidate(userId);
 
     if (error) {
       console.error('[AuthRepository] Failed to unlock account:', error);
@@ -149,6 +203,7 @@ export class AuthRepository {
         last_login_ip: ipAddress,
       })
       .eq('user_id', userId);
+    userCache.invalidate(userId);
 
     if (error) {
       console.error('[AuthRepository] Failed to update login metadata:', error);
@@ -171,6 +226,7 @@ export class AuthRepository {
         password_reset_required: resetRequired,
       })
       .eq('user_id', userId);
+    userCache.invalidate(userId);
 
     if (error) {
       console.error('[AuthRepository] Failed to update password:', error);
