@@ -10,7 +10,14 @@ import { toast } from 'react-hot-toast';
 import { Flex } from '@/components/flex';
 import Logo from '@/components/logo';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Label } from '@/components/ui/label';
@@ -30,11 +37,15 @@ const validationSchemaLogin = z.object({
 });
 
 const LoginContent = () => {
-  const { login, isAuth, loading } = useAuth();
+  const { login, isAuth } = useAuth();
   const navigate = useNavigate();
   const platform = usePlatform();
 
-  const { control, handleSubmit, formState: { errors } } = useForm<FormData>({
+  const {
+    control,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<FormData>({
     resolver: zodResolver(validationSchemaLogin),
     defaultValues: { username: '', password: '' },
   });
@@ -61,14 +72,21 @@ const LoginContent = () => {
   return (
     <Flex className="h-screen flex-col md:flex-row">
       <Flex className="flex-1 items-center justify-center w-full hidden md:flex">
-        <img src="/bg-login.svg" alt="" width={860} height={860}
-             className="w-[200px] md:w-[860px] md:h-[860px]" />
+        <img
+          src="/bg-login.svg"
+          alt=""
+          width={860}
+          height={860}
+          className="w-[200px] md:w-[860px] md:h-[860px]"
+        />
       </Flex>
 
       <Flex className="flex-1 justify-center items-center gap-4 border-l-2">
         <Card className="bg-transparent w-[480px]">
           <CardHeader>
-            <Flex className={'pb-[56px]'}><Logo /></Flex>
+            <Flex className={'pb-[56px]'}>
+              <Logo />
+            </Flex>
             <CardTitle className="text-2xl text-white">Iniciar Sesión</CardTitle>
             <CardDescription>Un nuevo día, nuevas oportunidades</CardDescription>
           </CardHeader>
@@ -81,7 +99,12 @@ const LoginContent = () => {
                   render={({ field }) => (
                     <Flex className="flex-col space-y-4">
                       <Label>Nombre</Label>
-                      <Input {...field} type="text" placeholder="Nombre de usuario" autoComplete="username" />
+                      <Input
+                        {...field}
+                        type="text"
+                        placeholder="Nombre de usuario"
+                        autoComplete="username"
+                      />
                       {errors.username?.message && (
                         <ErrorMessage>{errors.username.message}</ErrorMessage>
                       )}
@@ -108,10 +131,17 @@ const LoginContent = () => {
               </Flex>
             </CardContent>
             <CardFooter className="justify-between pt-[48px]">
-              <Button className="flex-1" type="submit" disabled={loading}>
-                <LogInIcon /> {loading ? 'Iniciando Sesión…' : 'Iniciar Sesión'}
+              {/* isSubmitting (del formulario) y no el loading de AuthProvider: ese también
+                  está en true mientras se valida la sesión al arrancar, y dejaba el botón
+                  deshabilitado diciendo "Iniciando Sesión…" sin que nadie lo tocara. */}
+              <Button className="flex-1" type="submit" disabled={isSubmitting}>
+                <LogInIcon /> {isSubmitting ? 'Iniciando Sesión…' : 'Iniciar Sesión'}
               </Button>
-              {platform === 'desktop' && <Button variant="outline" type="button">Cancelar</Button>}
+              {platform === 'desktop' && (
+                <Button variant="outline" type="button">
+                  Cancelar
+                </Button>
+              )}
             </CardFooter>
           </form>
         </Card>

@@ -17,7 +17,7 @@ import {
 } from '@/hooks/mutations/usePollaMutations';
 import { parseAmount } from '@/lib/editionAccount';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { EmptyState, PageHeader } from '@/components/PageHeader';
+import { EmptyState, PageHeader, LoadingState } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -416,7 +416,11 @@ export const GroupsPage = () => {
       />
 
       {groups.length === 0 ? (
-        <EmptyState message={isFetching ? 'Cargando…' : 'Todavía no hay grupos'} />
+        isFetching ? (
+          <LoadingState />
+        ) : (
+          <EmptyState message="Todavía no hay grupos" />
+        )
       ) : (
         <div className="overflow-x-auto rounded-md border bg-card text-card-foreground lg:max-w-3xl">
           <Table>

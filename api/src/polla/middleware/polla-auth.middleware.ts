@@ -47,7 +47,12 @@ export const isPollaAuthenticated = asyncHandler(
       throw new UnauthorizedError('Token de acceso inválido');
     }
 
-    const session = await authRepository.getSessionById(decoded.session_id);
+    // Sesión y usuario en paralelo: son independientes y cada lectura es un viaje a la base.
+    // Usuario fresco: un cambio de rol o una baja se aplican en el acto.
+    const [session, user] = await Promise.all([
+      authRepository.getSessionById(decoded.session_id),
+      authRepository.getSessionUserById(decoded.polla_user_id),
+    ]);
     if (!session || !session.is_active) {
       throw new UnauthorizedError('Sesión inválida o expirada');
     }
@@ -57,19 +62,20 @@ export const isPollaAuthenticated = asyncHandler(
       throw new UnauthorizedError('Sesión expirada');
     }
 
-    // Ventana deslizante: se persiste como mucho una vez por minuto.
+    if (!user) {
+      throw new UnauthorizedError('Usuario no encontrado');
+    }
+
+    // Ventana deslizante: se persiste como mucho una vez por minuto. No se espera: el
+    // request no depende de esta escritura, y si falla la próxima vuelve a intentarla.
     const isPassive = PASSIVE_PATHS.some((p) => req.path.endsWith(p));
     if (!isPassive) {
       const lastActivity = new Date(session.last_activity_at).getTime();
       if (Date.now() - lastActivity > POLLA_SESSION_CONFIG.ACTIVITY_WRITE_THROTTLE_MS) {
-        await authRepository.touchSession(decoded.session_id);
+        authRepository.touchSession(decoded.session_id).catch((err) => {
+          console.error('[PollaAuth] No se pudo actualizar la actividad de la sesión:', err);
+        });
       }
-    }
-
-    // Usuario fresco: un cambio de rol o una baja se aplican en el acto.
-    const user = await authRepository.getSessionUserById(decoded.polla_user_id);
-    if (!user) {
-      throw new UnauthorizedError('Usuario no encontrado');
     }
 
     // Con la contraseña inicial la sesión solo sirve para cambiarla. Se valida

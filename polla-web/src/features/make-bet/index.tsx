@@ -43,6 +43,7 @@ import { TicketBet, usePollaTicketPrinter } from '@/features/bets/usePollaTicket
 import { RepeatBetDialog } from './RepeatBetDialog';
 import { PaymentDialog } from './PaymentDialog';
 import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import { fmtDateTime } from '@/features/bets/format';
 
 const fmtDate = (value: string) => dayjs(value).format('DD-MM-YYYY');
@@ -89,7 +90,7 @@ export const MakeBetPage = () => {
   // todos desde el inicio hasta el cierre de carga, salvo dueño, capitalista,
   // superadmin y Súper, que cargan hasta la hora del sorteo. Repetir tiene su
   // corte (`can_repeat`): el Súper, hasta el sorteo; el resto, hasta el cierre.
-  const { data: editions } = useEditions({
+  const { data: editions, isLoading: editionsLoading } = useEditions({
     status: POLLA_EDITION_STATUS.ACTIVE,
     loadable: true,
     polla_organization_id: organizationId ?? undefined,
@@ -200,7 +201,11 @@ export const MakeBetPage = () => {
     // Sin encabezado: la pantalla entra completa en 480px de alto y no hace
     // falta scrollear para llegar al botón de cargar.
     <div className="mx-auto max-w-2xl">
-      {loadable.length === 0 ? (
+      {/* Mientras llegan las ediciones se reserva el lugar del formulario. Antes
+          decía "No hay ediciones abiertas" y después saltaba al formulario. */}
+      {editionsLoading ? (
+        <Skeleton aria-busy="true" aria-label="Cargando" className="h-[460px] rounded-xl" />
+      ) : loadable.length === 0 ? (
         <div className="flex flex-col gap-2">
           <EmptyState message="No hay ediciones abiertas para carga en este momento" />
           {upcoming.length > 0 && (

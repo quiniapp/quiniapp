@@ -2,6 +2,7 @@ import { lazy, ReactNode, Suspense } from 'react';
 import { Navigate, RouteObject } from 'react-router-dom';
 import { POLLA_PAGE_ROLES, PollaPage } from '@helper/polla/config/access.config';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { LoadingState } from '@/components/PageHeader';
 import { HomeRedirect, ProtectedRoute, RoleRoute } from '@/protected/ProtectedRoute';
 import { ROUTES } from '@/types/routes.type';
 import LoginPage from '@/features/login';
@@ -22,9 +23,9 @@ const SettingsPage = lazy(() => import('@/features/settings'));
 const SalesPage = lazy(() => import('@/features/sales'));
 const PrizesPage = lazy(() => import('@/features/prizes'));
 
-const withSuspense = (node: ReactNode) => (
-  <Suspense fallback={<div className="p-6 text-muted-foreground">Cargando…</div>}>{node}</Suspense>
-);
+// Mientras baja el chunk de la pantalla, filas de relleno: el texto "Cargando…"
+// se medía como LCP de la página en lugar de su contenido real.
+const withSuspense = (node: ReactNode) => <Suspense fallback={<LoadingState />}>{node}</Suspense>;
 
 /**
  * Cada pantalla, con los roles de la matriz de acceso (`POLLA_PAGE_ROLES`):

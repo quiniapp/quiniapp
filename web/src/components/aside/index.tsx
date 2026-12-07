@@ -2,6 +2,7 @@
 import { ChevronRight, Power } from 'lucide-react';
 import { memo, useMemo, useState, useCallback } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { Flex } from '@/components/flex';
 import Logo from '@/components/logo';
@@ -31,37 +32,39 @@ interface AsideProps {
 
 const Aside = memo(function Aside({ isOpen }: AsideProps) {
   const [openId, setOpenId] = useState<string | null>(null);
-  const [activeId, setActiveId] = useState<string | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const { role, logout, loading } = useAuth();
   const prefetch = usePrefetchRoute();
 
   // Menú visible según rol (memo para evitar recalcular cada render)
   const visibleMenu = useMemo(() => filterMenuItemsByRole(role, MENU_ITEMS), [role]);
 
-  const goTo = useCallback((route: string, id: string) => {
-    setOpenId(null);
-    setActiveId(id);
+  const goTo = useCallback(
+    (route: string) => {
+      setOpenId(null);
 
-    if (location.pathname === route) {
-      // Re-monta la misma ruta
-      // (si usás Data Routers, también revalida loaders)
-      navigate(route, { replace: true });
-      navigate(0); // 👈 Soft reload
-    } else {
-      navigate(route);
-    }
-  }, [location.pathname, navigate]);
+      if (location.pathname === route) {
+        // Tocar la sección en la que ya estás refresca sus datos. Antes recargaba la
+        // página entera (navigate(0)): JS, sesión y todas las queries de nuevo.
+        void queryClient.invalidateQueries();
+      } else {
+        navigate(route);
+      }
+    },
+    [location.pathname, navigate, queryClient]
+  );
 
-  // Marcar activo por URL (opcional, mejora UX si se recarga la página)
-  // Si cada item tiene route único podés sincronizar activeId así:
-  useMemo(() => {
-    const current = visibleMenu
-      .flatMap((i) => [i, ...(i.children ?? [])])
-      .find((i) => i.route === location.pathname);
-    setActiveId(current?.id ?? null);
-  }, [location.pathname, visibleMenu]);
+  // Ítem de la URL actual. Un grupo abierto se resalta en su lugar, como antes.
+  const routeActiveId = useMemo(
+    () =>
+      visibleMenu
+        .flatMap((i) => [i, ...(i.children ?? [])])
+        .find((i) => i.route === location.pathname)?.id ?? null,
+    [location.pathname, visibleMenu]
+  );
+  const activeId = openId ?? routeActiveId;
 
   const handleLogoutClick = useCallback(async () => {
     await logout();
@@ -97,7 +100,6 @@ const Aside = memo(function Aside({ isOpen }: AsideProps) {
                 open={isOpenCollapsible}
                 onOpenChange={(open) => {
                   setOpenId(open ? item.id : null);
-                  setActiveId(open ? item.id : null);
                 }}
                 className="group/collapsible"
               >
@@ -110,7 +112,9 @@ const Aside = memo(function Aside({ isOpen }: AsideProps) {
                       )}
                     >
                       <span className="flex items-center gap-2 !h-[36px]">
-                        <span className="text-gray-200 [&>svg]:w-3.5 [&>svg]:h-3.5 lg:[&>svg]:w-5 lg:[&>svg]:h-5">{item.icon}</span>
+                        <span className="text-gray-200 [&>svg]:w-3.5 [&>svg]:h-3.5 lg:[&>svg]:w-5 lg:[&>svg]:h-5">
+                          {item.icon}
+                        </span>
                         <span>{item.name}</span>
                       </span>
                       <ChevronRight className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-90 w-3.5 h-3.5 lg:w-4 lg:h-4" />
@@ -125,7 +129,7 @@ const Aside = memo(function Aside({ isOpen }: AsideProps) {
                           <SidebarMenuItem key={child.id}>
                             <SidebarMenuButton
                               onClick={() => {
-                                goTo(child.route, child.id);
+                                goTo(child.route);
                               }}
                               onMouseEnter={() => prefetch(child.route)}
                               className={cn(
@@ -135,7 +139,9 @@ const Aside = memo(function Aside({ isOpen }: AsideProps) {
                               asChild
                             >
                               <a className="flex items-center gap-2 h-[36px] px-2 lg:px-3 w-full">
-                                <span className="[&>svg]:w-3.5 [&>svg]:h-3.5 lg:[&>svg]:w-5 lg:[&>svg]:h-5">{child.icon}</span>
+                                <span className="[&>svg]:w-3.5 [&>svg]:h-3.5 lg:[&>svg]:w-5 lg:[&>svg]:h-5">
+                                  {child.icon}
+                                </span>
                                 <span>{child.name}</span>
                               </a>
                             </SidebarMenuButton>
@@ -157,7 +163,7 @@ const Aside = memo(function Aside({ isOpen }: AsideProps) {
                 <SidebarMenuItem>
                   <SidebarMenuButton
                     onClick={() => {
-                      setOpenId(null);goTo(item.route, item.id)
+                      goTo(item.route);
                     }}
                     onMouseEnter={() => prefetch(item.route)}
                     className={cn(
@@ -167,7 +173,9 @@ const Aside = memo(function Aside({ isOpen }: AsideProps) {
                     asChild
                   >
                     <a className="flex items-center gap-2 h-[36px] w-full">
-                      <span className="[&>svg]:w-3.5 [&>svg]:h-3.5 lg:[&>svg]:w-5 lg:[&>svg]:h-5">{item.icon}</span>
+                      <span className="[&>svg]:w-3.5 [&>svg]:h-3.5 lg:[&>svg]:w-5 lg:[&>svg]:h-5">
+                        {item.icon}
+                      </span>
                       <span>{item.name}</span>
                     </a>
                   </SidebarMenuButton>

@@ -4,6 +4,25 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-07 (CLS e INP, fase 2 del plan de rendimiento)
+
+Arreglos chicos guiados por los selectors de Speed Insights (30 días al 7-dic).
+
+- **Ganadores junto a la lista** (`features/bets/WinnersBanner.tsx`, `features/bets/index.tsx`, `features/manage-bets/index.tsx`, `hooks/fetchs/usePollaData.ts`): el banner de ganadores pasa de arriba de los filtros a justo arriba de la lista, y la lista sigue como "cargando" hasta que también respondió la consulta de ganadores (`useWinnersLoading`). Antes el banner llegaba después de la tabla y la empujaba entera: CLS 0.81 en Jugadas desktop. En local, con una edición con ganadores: de 0.096 a 0.0003.
+- **Columna de edición con ancho fijo** (Jugadas, Administrar jugadas, Premios, Ventas): `sm:w-[440px]` en vez de `sm:min-w-[260px]`. Con el ancho del rótulo, la fila de filtros cambiaba de alto al llegar la edición y empujaba lo de abajo. El rótulo largo se trunca (completo en el desplegable). `EditionPool` reserva su línea mientras no hay edición.
+- **`LoadingState`** (`components/PageHeader.tsx`): filas de relleno en lugar del recuadro `EmptyState` con "Cargando…", en todas las pantallas que lo usaban (Jugadas, Cuenta corriente y sus vistas de edición, grupo, pasador e historial, Grupos). Ese recuadro (`PageHeader.tsx:34`) era el elemento con más saltos de Polla desktop y figuraba como LCP.
+- **Cargar jugada** (`features/make-bet/index.tsx`): mientras llegan las ediciones se reserva el lugar del formulario. Antes decía "No hay ediciones abiertas" y después saltaba al formulario.
+- **Pie de `InfiniteList`** (`components/InfiniteList.tsx`): alto fijo, con o sin texto ("Cargando…", "50 de 120").
+- **Fallbacks sin texto** (`routes/route.tsx`, `protected/ProtectedRoute.tsx`): el `Suspense` de cada pantalla y la espera de la sesión muestran relleno en vez de "Cargando…", para que el LCP sea la pantalla real.
+- **`fmtMoney`** (`features/bets/format.ts`): un solo `Intl.NumberFormat` en vez de uno por llamada (se usa por celda en listas largas).
+
+### Added - 2026-12-07 (medición de Web Vitals, fase 0 del plan de rendimiento)
+
+- **Route en Speed Insights** (`components/SpeedInsightsRoute.tsx`, `lib/speedInsightsRoute.ts`, `App.tsx`): todas las rutas quedan bajo una ruta raíz sin path cuyo elemento, `RouteReporter`, calcula el patrón de la ruta actual con `computeRoute` de `@vercel/speed-insights/react` y lo publica en un store chico (`useSyncExternalStore`). `<SpeedInsightsWithRoute />` lo pasa en la prop `route`. Por qué: sin esa prop la pestaña Routes del dashboard mostraba todo como "Unknown". Hoy ninguna ruta tiene parámetros, así que route = path. El título de cada sección sigue saliendo del `handle` más profundo (la ruta raíz no tiene `handle`).
+  - Arranca con el pathname de la carga, para que la primera medición ya lleve route. Nunca se pasa `route={null}` (el paquete lo toma como "no inyectar el script").
+- **Atribución de Web Vitals en el dispositivo** (`lib/vitalsDebug.ts`, `main.tsx`, dependencia nueva `web-vitals` 6.2): con `localStorage.setItem('vitals_debug', '1')` y recargando, cada medición de LCP, INP, CLS, FCP y TTFB queda en `window.__vitals` con el selector del elemento responsable y el desglose del tiempo, y se dibuja en un cartel (`<canvas>` de tamaño fijo, que no cuenta como LCP ni genera saltos) abajo a la izquierda. Sin la clave, `web-vitals` no se descarga (queda en su propio chunk diferido).
+  - Tests: `__tests__/speed-insights-route.test.ts`, `__tests__/vitals-debug.test.ts`.
+
 ### Changed - 2026-11-24
 
 - **El parte diario dice de qué juego es** (`src/lib/exportNames.ts`, `groupDailyReportPDF.ts`, `EditionReportDialog.tsx`, `DailyHistoryView.tsx`, `GroupEditionAccounts.tsx`): el título dentro del PDF pasa de `Parte diario` / `Parte diario de grupos` a `Polla semanal · Parte diario`, `Polla plus · Parte diario` o `Polla · Parte diario` (y `… · Parte diario de grupos`). Nuevos `pollaProductName` y `pollaDailyReportTitle`; `title` es obligatorio en `downloadGroupDailyReportPDF` y `downloadGroupRangeReportPDF`. Los nombres de archivo no cambian.

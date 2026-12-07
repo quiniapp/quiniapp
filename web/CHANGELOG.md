@@ -4,6 +4,31 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-07 (CLS e INP, fase 2 del plan de rendimiento)
+
+Arreglos chicos guiados por los selectors de Speed Insights (30 días al 7-dic).
+
+- **Logo con su proporción real** (`components/logo/index.tsx`): `width={300} height={102}` (el tamaño del archivo) y `h-auto`. Antes declaraba 200×200, así que el navegador reservaba un cuadrado y el contenido saltaba al cargar la imagen. Es el LCP del login en desktop.
+- **`useMediaQuery` correcto desde el primer render** (`hooks/useMediaQuery.ts`): usa `useSyncExternalStore` sobre `matchMedia`. Antes arrancaba en `false` y se corregía en un efecto, así que en pantallas de 1440px o más los encabezados (`HeaderSection`, Jugadas y aciertos, Resultados, Quinielas a jugarse) se dibujaban chicos y crecían un frame después, empujando la página. `useIsMobile` (`hooks/use-mobile.ts`) pasa a usarlo. Se borra `hooks/use-mobile.tsx`, un duplicado que nunca se usaba (el `.ts` tiene prioridad al resolver el import).
+- **Jugadas y aciertos sin salto al cargar** (`features/plays-and-hits/plays-and-hits-table.tsx`): mientras carga la primera página se muestra la tabla con su encabezado real y 10 filas de relleno (3 tarjetas en mobile), en vez de un spinner centrado. CLS en desktop: 0.24 (spinner) y 0.22 (filas); en mobile, 0.34 (tarjeta).
+- **Repetir ticket** (`components/modals/repeat-ticket-modal.tsx`): mientras llegan los turnos y sus quinielas, la grilla muestra 6 fieldsets de relleno. Antes la grilla aparecía tarde y empujaba el bloque "Total / Seleccionar todas" (CLS 0.45–0.50 en mobile, el peor de QuiniApp). `features/make-plays/header-play-detail.tsx`: el `Suspense` del modal ya no muestra "Cargando…" dentro del header de la página (empujaba el contenido mientras bajaba el chunk).
+- **Quinielas a jugarse** (`features/upcoming-lotteries/schedules-list.tsx`): el relleno de la lista de turnos tiene una fila, como la lista real; con dos, la tarjeta de abajo saltaba al cargar.
+- **Scrollbar** (`components/layout/index.tsx`): `scrollbar-gutter: stable` en `<main>`, para que el contenido no se angoste cuando aparece la barra.
+- **Tema** (`index.html`): `class="dark"` en `<html>`. La app es solo oscura; antes la clase la agregaba `ThemeProvider` después de montar.
+- **Botón del login** (`features/login/index.tsx`): se deshabilita con `isSubmitting` del formulario, no con el `loading` de `AuthProvider`, que también está en `true` mientras se valida la sesión al arrancar y dejaba el botón diciendo "Iniciando Sesión…" sin que nadie lo tocara.
+- **Sidebar** (`components/aside/index.tsx`): tocar la sección en la que ya estás refresca sus datos con `queryClient.invalidateQueries()` en vez de recargar la página entera (`navigate(0)`: JS, sesión y todas las queries de nuevo). El ítem activo se deriva de la URL (antes se seteaba estado dentro de un `useMemo`); un grupo abierto se sigue resaltando en su lugar.
+
+### Added - 2026-12-07 (medición de Web Vitals, fase 0 del plan de rendimiento)
+
+- **Route en Speed Insights** (`components/speed-insights/index.tsx`, `lib/speedInsightsRoute.ts`, `pages/App.tsx`): todas las rutas quedan bajo una ruta raíz sin path (`id: 'Root'`) cuyo elemento, `RouteReporter`, calcula el patrón de la ruta actual con `computeRoute` de `@vercel/speed-insights/react` (la función que usa su integración de Remix) y lo publica en un store chico (`useSyncExternalStore`). `<SpeedInsightsWithRoute />` lo pasa en la prop `route`. Por qué: sin esa prop la pestaña Routes del dashboard mostraba todo como "Unknown". Hoy ninguna ruta tiene parámetros, así que route = path; las URLs que no existen se agrupan como `/[*]`.
+  - `<SpeedInsights>` sale de `ConditionalProviders` y va al final de `QueryClientProvider`: `ConditionalProviders` remonta su contenido al loguearse, y un `<SpeedInsights>` remontado no vuelve a enganchar `setRoute`, así que el route quedaba fijo en el primero.
+  - Arranca con el pathname de la carga, para que la primera medición ya lleve route. Nunca se pasa `route={null}` (el paquete lo toma como "no inyectar el script").
+- **Atribución de Web Vitals en el dispositivo** (`lib/vitalsDebug.ts`, `main.tsx`, dependencia nueva `web-vitals` 6.2): con `localStorage.setItem('vitals_debug', '1')` y recargando, cada medición de LCP, INP, CLS, FCP y TTFB queda en `window.__vitals` con el selector del elemento responsable y el desglose del tiempo, y se dibuja en un cartel abajo a la izquierda. Sirve para ver en un celular o una PC concretos lo que Speed Insights muestra como selector. Sin la clave, `web-vitals` no se descarga.
+  - El cartel es un `<canvas>` de tamaño fijo: un `<pre>` aparecía él mismo como LCP y como fuente de CLS.
+  - No usa la consola porque el build borra `console.*`.
+  - `vite.config.ts`: `web-vitals` queda fuera del grupo `vendor` para que sea un chunk diferido (en `vendor` se precargaba para todos).
+  - Tests: `__tests__/speed-insights-route.test.ts`, `__tests__/vitals-debug.test.ts`.
+
 ### Fixed - 2026-12-06 (modal de edición de usuarios)
 
 - **`UpdateUserModal` y `useUpdateUser`**: el select "Tipo de usuario" ofrece solo los tipos que el rol actual puede asignar (`canManageUserType`), más el tipo actual del usuario para que siga mostrándose; con el rol aún sin cargar no ofrece ninguno más. `useUpdateUser` suma `onError` con `toast.error(error.message)`: antes los 403/400 nuevos de la API (tipo de igual o mayor jerarquía, usuario vacío, teléfono con espacios o `+`) fallaban sin avisar.
