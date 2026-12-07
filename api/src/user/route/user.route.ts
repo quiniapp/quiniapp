@@ -229,6 +229,7 @@ export class UserRouter {
       user.user.user_id!,
       user.user.user_type,
       req.organization_id!,
+      user.user.group_id,
       newPassword
     );
 

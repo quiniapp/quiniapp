@@ -6,6 +6,7 @@ interface PermissionSubject {
   user_id: string;
   user_type: USER_TYPE;
   organization_id: string;
+  group_id: string | null;
 }
 
 /**
@@ -40,6 +41,12 @@ export function assertCanManageUser(
     case USER_TYPE.SUPERADMIN:
     case USER_TYPE.ADMIN:
       if (!sameOrg) throw orgError;
+      // Un actor asignado a un grupo (group_id distinto de su org) solo gestiona a ese grupo
+      if (actor.group_id && actor.group_id !== actor.organization_id) {
+        if (target.group_id !== actor.group_id) {
+          throw new ForbiddenError('Solo podés gestionar usuarios de tu grupo');
+        }
+      }
       return;
     default:
       throw new ForbiddenError('No tenés permisos para gestionar usuarios');

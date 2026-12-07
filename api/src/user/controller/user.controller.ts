@@ -134,7 +134,12 @@ export class UserController {
    * La red del actor (org + descendientes) solo se consulta para CAPITALIST.
    */
   getManageableTarget = async (
-    actor: { user_id: string; user_type: USER_TYPE; organization_id: string },
+    actor: {
+      user_id: string;
+      user_type: USER_TYPE;
+      organization_id: string;
+      group_id: string | null;
+    },
     targetUserId: string
   ): Promise<IUserEntityBack> => {
     const target = await this.repository.getByIdWithoutOrgRestriction(targetUserId);
@@ -169,6 +174,7 @@ export class UserController {
     adminUserId: string,
     adminUserType: USER_TYPE,
     adminOrgId: string,
+    adminGroupId: string | null,
     newPassword?: string
   ): Promise<{ password: string }> => {
     // Check base permissions - only OWNER, CAPITALIST, SUPERADMIN, ADMIN can reset passwords
@@ -182,7 +188,12 @@ export class UserController {
 
     // Busca al target y valida jerarquía/organización con la regla compartida
     const targetUser = await this.getManageableTarget(
-      { user_id: adminUserId, user_type: adminUserType, organization_id: adminOrgId },
+      {
+        user_id: adminUserId,
+        user_type: adminUserType,
+        organization_id: adminOrgId,
+        group_id: adminGroupId,
+      },
       targetUserId
     );
 
