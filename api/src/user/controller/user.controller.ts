@@ -15,7 +15,8 @@ import { assertCanManageUser } from '../helper/user-permissions';
 import { canManageUserType } from '@helper/user/user-hierarchy';
 import { parseUser } from '../helper/parseUser';
 import { buildUserForDB } from '../helper/userBase';
-import { UnauthorizedError, BadRequestError, ForbiddenError } from '@helper/errors';
+import { UnauthorizedError, BadRequestError, ForbiddenError, NotFoundError } from '@helper/errors';
+import { isUserNotFoundError } from '../helper/user-not-found';
 import {
   hashPassword,
   generateRandomPassword,
@@ -144,7 +145,14 @@ export class UserController {
     },
     targetUserId: string
   ): Promise<IUserEntityBack> => {
-    const target = await this.repository.getByIdWithoutOrgRestriction(targetUserId);
+    let target: IUserEntityBack;
+    try {
+      target = await this.repository.getByIdWithoutOrgRestriction(targetUserId);
+    } catch (error) {
+      // No existe o el id no es un uuid: 404 en vez de 500; el resto de errores sigue igual
+      if (isUserNotFoundError(error)) throw new NotFoundError('Usuario');
+      throw error;
+    }
     const actorNetworkOrgIds =
       actor.user_type === USER_TYPE.CAPITALIST
         ? await this.repository.getOrganizationDescendants(actor.organization_id)
@@ -170,7 +178,8 @@ export class UserController {
 
     const updated = await this.repository.setDisabled(targetUserId, disabled);
 
-    if (disabled && !target.disabled) {
+    if (disabled) {
+      // Idempotente: si una revocación falló antes, el reintento la completa
       // Los ids se leen antes de revocar: la revocación no toca el cache en memoria
       const sessionIds = sessionCache.getSessionIdsByUserId(targetUserId);
       await new SessionRepository().revokeAllUserSessions(targetUserId, 'user_blocked');

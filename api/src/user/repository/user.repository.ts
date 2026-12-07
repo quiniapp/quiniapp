@@ -136,7 +136,12 @@ export class UserRepository {
       .is('deleted_at', null)
       .single();
 
-    if (error) throw new Error(error.details || error.message || JSON.stringify(error));
+    if (error) {
+      // Se conserva el código de PostgREST/Postgres para que el llamador distinga "no existe"
+      throw Object.assign(new Error(error.details || error.message || JSON.stringify(error)), {
+        code: error.code,
+      });
+    }
     return data as unknown as IUserEntityBack;
   }
 

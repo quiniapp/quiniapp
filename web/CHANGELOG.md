@@ -4,6 +4,10 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-06 (modal de edición de usuarios)
+
+- **`UpdateUserModal` y `useUpdateUser`**: el select "Tipo de usuario" ofrece solo los tipos que el rol actual puede asignar (`canManageUserType`), más el tipo actual del usuario para que siga mostrándose; con el rol aún sin cargar no ofrece ninguno más. `useUpdateUser` suma `onError` con `toast.error(error.message)`: antes los 403/400 nuevos de la API (tipo de igual o mayor jerarquía, usuario vacío, teléfono con espacios o `+`) fallaban sin avisar.
+
 ### Added - 2026-12-06 (bloqueo de usuarios)
 
 - **Bloquear y desbloquear usuarios desde la tabla** (`features/user-list/user-table.tsx`, `components/modals/BlockUserModal.tsx`, `hooks/mutations/users/useSetUserDisabled.ts`, `routes/routes.ts`): la columna "Estado" muestra "Bloqueado" (rojo), "Bloqueo por intentos" (con el botón de desbloquear cuenta de siempre) o "Activo", y suma un botón `Lock`/`LockOpen` que abre el modal de confirmación. La mutación llama a `PUT /user/:id/disabled` e invalida `['users']`.

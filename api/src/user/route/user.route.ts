@@ -60,6 +60,9 @@ export class UserRouter {
       throw new ForbiddenError('No tienes permisos para crear usuarios');
     }
 
+    // Nadie crea un usuario de su mismo nivel o superior (cubre también el tipo OWNER)
+    assertCanAssignUserType(user!.user.user_type, newUser.user_type);
+
     const createdUser = await this.controller.create(newUser, req.organization_id!);
 
     const response: APIResponse<IUserEntityFront> = {
