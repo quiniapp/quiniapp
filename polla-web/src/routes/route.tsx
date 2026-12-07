@@ -6,22 +6,39 @@ import { LoadingState } from '@/components/PageHeader';
 import { HomeRedirect, ProtectedRoute, RoleRoute } from '@/protected/ProtectedRoute';
 import { ROUTES } from '@/types/routes.type';
 import LoginPage from '@/features/login';
+import {
+  loadBets,
+  loadCatalogs,
+  loadChangePassword,
+  loadCheckTicket,
+  loadCurrentAccount,
+  loadEditions,
+  loadGroups,
+  loadMakeBet,
+  loadManageBets,
+  loadOrganizations,
+  loadPrizes,
+  loadResults,
+  loadSales,
+  loadSettings,
+  loadUsers,
+} from '@/routes/chunks';
 
-const BetsPage = lazy(() => import('@/features/bets'));
-const MakeBetPage = lazy(() => import('@/features/make-bet'));
-const ManageBetsPage = lazy(() => import('@/features/manage-bets'));
-const EditionsPage = lazy(() => import('@/features/editions'));
-const ResultsPage = lazy(() => import('@/features/results'));
-const UsersPage = lazy(() => import('@/features/users'));
-const CatalogsPage = lazy(() => import('@/features/catalogs'));
-const OrganizationsPage = lazy(() => import('@/features/organizations'));
-const GroupsPage = lazy(() => import('@/features/groups'));
-const CheckTicketPage = lazy(() => import('@/features/check-ticket'));
-const CurrentAccountPage = lazy(() => import('@/features/current-account'));
-const ChangePasswordPage = lazy(() => import('@/features/change-password'));
-const SettingsPage = lazy(() => import('@/features/settings'));
-const SalesPage = lazy(() => import('@/features/sales'));
-const PrizesPage = lazy(() => import('@/features/prizes'));
+const BetsPage = lazy(loadBets);
+const MakeBetPage = lazy(loadMakeBet);
+const ManageBetsPage = lazy(loadManageBets);
+const EditionsPage = lazy(loadEditions);
+const ResultsPage = lazy(loadResults);
+const UsersPage = lazy(loadUsers);
+const CatalogsPage = lazy(loadCatalogs);
+const OrganizationsPage = lazy(loadOrganizations);
+const GroupsPage = lazy(loadGroups);
+const CheckTicketPage = lazy(loadCheckTicket);
+const CurrentAccountPage = lazy(loadCurrentAccount);
+const ChangePasswordPage = lazy(loadChangePassword);
+const SettingsPage = lazy(loadSettings);
+const SalesPage = lazy(loadSales);
+const PrizesPage = lazy(loadPrizes);
 
 // Mientras baja el chunk de la pantalla, filas de relleno: el texto "Cargando…"
 // se medía como LCP de la página en lugar de su contenido real.

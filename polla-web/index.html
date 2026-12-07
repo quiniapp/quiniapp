@@ -21,15 +21,370 @@
         document.documentElement.dataset.theme = 'light';
       }
     </script>
+    <!-- Arranque de la sesión antes de que baje el JS. Lee la cookie de pista
+         (`polla_hint`, vencimiento del access token) y dispara ya la llamada que
+         corresponda: validate si el token sigue vigente, refresh si venció (o si
+         no hay pista fuera de /login: sesiones de antes de la pista). En /login
+         sin pista no llama a nada. La app la retoma desde `window.__authBoot`
+         (src/lib/authBoot.ts, misma regla en computeBootKind). El refresh va bajo
+         el mismo Web Lock que el de apiClient: dos pestañas no rotan el token a
+         la vez. -->
+    <script>
+      (function () {
+        var html = document.documentElement;
+        function hint() {
+          var m = document.cookie.match(/(?:^|; )polla_hint=(\d+)/);
+          return m ? Number(m[1]) : 0;
+        }
+        var skew = 0;
+        try {
+          skew = Number(localStorage.getItem('polla_clock_skew')) || 0;
+        } catch (e) {}
+        function fresh(h) {
+          return h > Date.now() + skew + 30000;
+        }
+        var h = hint();
+        var kind = fresh(h) ? 'validate' : h || location.pathname !== '/login' ? 'refresh' : 'none';
+        html.setAttribute('data-auth', kind);
+        var boot = { kind: kind, hasHint: h > 0, hint: h };
+        window.__authBoot = boot;
+        if (kind === 'none') return;
+
+        function call(k) {
+          var ctrl = new AbortController();
+          var timer = setTimeout(function () {
+            ctrl.abort();
+          }, 10000);
+          return fetch(
+            k === 'validate' ? '/api/polla/private/auth/validate' : '/api/polla/auth/refresh',
+            {
+              method: k === 'validate' ? 'GET' : 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+              signal: ctrl.signal,
+            }
+          )
+            .then(
+              function (r) {
+                return r
+                  .json()
+                  .catch(function () {
+                    return null;
+                  })
+                  .then(function (body) {
+                    return { kind: k, status: r.status, body: body };
+                  });
+              },
+              function () {
+                return { kind: k, status: 0, body: null };
+              }
+            )
+            .then(function (res) {
+              clearTimeout(timer);
+              return res;
+            });
+        }
+        // Si otra pestaña renovó mientras se esperaba el lock, sus cookies sirven.
+        function refresh() {
+          var now = hint();
+          return now !== h && fresh(now) ? call('validate') : call('refresh');
+        }
+        boot.promise =
+          kind === 'validate'
+            ? call('validate')
+            : navigator.locks && navigator.locks.request
+              ? navigator.locks.request('polla-auth-refresh', refresh)
+              : refresh();
+      })();
+    </script>
+    <!-- Shells: lo primero que se pinta, sin esperar al JS. Copian el layout y el
+         login reales (colores de src/styles/index.css) y React los reemplaza en
+         su primer render. El del login lleva el título y el subtítulo, que son
+         el LCP de esa pantalla. -->
     <style>
-      html,body,#root{margin:0;padding:0;height:100%}
-      html,body{background-color:hsl(220 20% 95%)}
-      html[data-theme='dark'],html[data-theme='dark'] body{background-color:hsl(222 24% 21%)}
+      html,
+      body,
+      #root {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+      }
+      html,
+      body {
+        background-color: hsl(220 20% 95%);
+      }
+      html[data-theme='dark'],
+      html[data-theme='dark'] body {
+        background-color: hsl(222 24% 21%);
+      }
+      html {
+        --ps-card: hsl(0 0% 100%);
+        --ps-fg: hsl(222 47% 11%);
+        --ps-muted-fg: hsl(220 12% 34%);
+        --ps-border: hsl(220 14% 80%);
+        --ps-primary: hsl(224 76% 44%);
+        --ps-primary-fg: hsl(0 0% 100%);
+        --ps-input: hsl(0 0% 100%);
+        --ps-input-border: hsl(220 10% 55%);
+        --ps-skeleton: hsl(220 16% 90%);
+      }
+      html[data-theme='dark'] {
+        --ps-card: hsl(222 22% 27%);
+        --ps-fg: hsl(0 0% 100%);
+        --ps-muted-fg: hsl(220 20% 86%);
+        --ps-border: hsl(222 14% 46%);
+        --ps-primary: hsl(213 94% 72%);
+        --ps-primary-fg: hsl(222 47% 11%);
+        --ps-input: hsl(220 20% 97%);
+        --ps-input-border: hsl(220 14% 70%);
+        --ps-skeleton: hsl(222 18% 36%);
+      }
+      .ps {
+        box-sizing: border-box;
+        font-family:
+          ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+          'Segoe UI Symbol', 'Noto Color Emoji';
+        color: var(--ps-fg);
+      }
+      .ps * {
+        box-sizing: border-box;
+      }
+      .ps-app,
+      .ps-login {
+        display: none;
+      }
+      html[data-auth='validate'] .ps-app,
+      html[data-auth='refresh'] .ps-app {
+        display: flex;
+      }
+      html[data-auth='none'] .ps-login {
+        display: flex;
+      }
+      .ps-bar {
+        background: var(--ps-skeleton);
+        border-radius: 0.625rem;
+      }
+      .ps-login {
+        min-height: 100%;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+      }
+      .ps-card {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        width: 100%;
+        max-width: 24rem;
+        padding: 1rem;
+        border-radius: 0.75rem;
+        background: var(--ps-card);
+        box-shadow:
+          0 10px 15px -3px rgb(0 0 0 / 0.1),
+          0 4px 6px -4px rgb(0 0 0 / 0.1);
+      }
+      .ps-title {
+        margin: 0;
+        text-align: center;
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 600;
+        letter-spacing: 0.025em;
+      }
+      .ps-sub {
+        margin: 0;
+        text-align: center;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        color: var(--ps-muted-fg);
+      }
+      .ps-field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+      .ps-label {
+        font-size: 0.875rem;
+        line-height: 1;
+        font-weight: 500;
+      }
+      .ps-input {
+        height: 36px;
+        border: 1px solid var(--ps-input-border);
+        border-radius: 0.625rem;
+        background: var(--ps-input);
+      }
+      .ps-btn {
+        display: flex;
+        height: 2.25rem;
+        align-items: center;
+        justify-content: center;
+        border-radius: 0.625rem;
+        background: var(--ps-primary);
+        color: var(--ps-primary-fg);
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      .ps-ver {
+        height: 1rem;
+      }
+      .ps-app {
+        min-height: 100%;
+        flex-direction: column;
+      }
+      .ps-header {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 0.75rem;
+        border-bottom: 1px solid var(--ps-border);
+        background: var(--ps-card);
+      }
+      .ps-menu {
+        width: 2rem;
+        height: 2rem;
+      }
+      .ps-brand {
+        display: none;
+        font-weight: 600;
+        letter-spacing: 0.025em;
+        color: var(--ps-muted-fg);
+      }
+      .ps-user {
+        display: flex;
+        margin-left: auto;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .ps-who {
+        display: flex;
+        height: 36px;
+        flex-direction: column;
+        align-items: flex-end;
+        justify-content: center;
+        gap: 6px;
+      }
+      .ps-out {
+        width: 2.25rem;
+        height: 2rem;
+        border: 1px solid var(--ps-border);
+        border-radius: 0.625rem;
+      }
+      .ps-row {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+      }
+      .ps-nav {
+        display: none;
+        width: 14rem;
+        flex-shrink: 0;
+        flex-direction: column;
+        gap: 0.25rem;
+        padding: 0.75rem;
+        border-right: 1px solid var(--ps-border);
+        background: var(--ps-card);
+      }
+      .ps-nav .ps-bar {
+        height: 1.25rem;
+        margin: 0.5rem 0.75rem;
+      }
+      .ps-main {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        flex-direction: column;
+        gap: 0.75rem;
+        padding: 0.75rem;
+      }
+      @media (min-width: 640px) {
+        .ps-card {
+          padding: 1.5rem;
+        }
+        .ps-btn {
+          height: 2.5rem;
+          font-size: 1rem;
+        }
+        .ps-header {
+          gap: 0.75rem;
+          padding: 0.75rem 1rem;
+        }
+        .ps-menu {
+          width: 2.5rem;
+          height: 2.5rem;
+        }
+        .ps-brand {
+          display: inline;
+        }
+        .ps-out {
+          width: 5rem;
+          height: 2.25rem;
+        }
+        .ps-main {
+          padding: 1rem;
+        }
+      }
+      @media (min-width: 768px) {
+        .ps-menu {
+          display: none;
+        }
+        .ps-nav {
+          display: flex;
+        }
+      }
     </style>
     <title>Polla</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="ps ps-app" aria-hidden="true">
+        <div class="ps-header">
+          <div class="ps-menu"></div>
+          <span class="ps-brand">POLLA</span>
+          <div class="ps-user">
+            <div class="ps-who">
+              <div class="ps-bar" style="width: 6rem; height: 14px"></div>
+              <div class="ps-bar" style="width: 4rem; height: 12px"></div>
+            </div>
+            <div class="ps-out"></div>
+          </div>
+        </div>
+        <div class="ps-row">
+          <div class="ps-nav">
+            <div class="ps-bar"></div>
+            <div class="ps-bar"></div>
+            <div class="ps-bar"></div>
+            <div class="ps-bar"></div>
+            <div class="ps-bar"></div>
+            <div class="ps-bar"></div>
+          </div>
+          <div class="ps-main">
+            <div class="ps-bar" style="height: 2.25rem; max-width: 27.5rem"></div>
+            <div class="ps-bar" style="height: 2.5rem"></div>
+            <div class="ps-bar" style="height: 2.5rem"></div>
+            <div class="ps-bar" style="height: 2.5rem"></div>
+          </div>
+        </div>
+      </div>
+      <div class="ps ps-login">
+        <div class="ps-card" aria-hidden="true">
+          <div>
+            <h1 class="ps-title">POLLA</h1>
+            <p class="ps-sub">Ingresá con tu usuario</p>
+          </div>
+          <div class="ps-field">
+            <span class="ps-label">Usuario</span>
+            <div class="ps-input"></div>
+          </div>
+          <div class="ps-field">
+            <span class="ps-label">Contraseña</span>
+            <div class="ps-input"></div>
+          </div>
+          <div class="ps-btn">Ingresar</div>
+          <div class="ps-ver"></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

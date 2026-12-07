@@ -4,6 +4,54 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-07 (arranque y auth, fase 3 del plan de rendimiento)
+
+La app ya no espera a la API para pintarse, y renovar la sesión cuesta una llamada en lugar de tres. **Desplegar después de la API de la fase 1b** (cookie de pista `polla_hint`); sin ella, todo arranque cae en refresh (anda, pero sin la mejora).
+
+Medido en local con 700 ms de latencia por llamada (mediana de 3), en `/jugadas`:
+
+- Primer arranque con el access token vencido: de 3 llamadas a 1. La app aparece a los 0,9 s en vez de 2,4 s, y la primera edición a los 1,8 s en vez de 3,3 s.
+- Recarga: la app aparece a los 77 ms en vez de 843 ms, y la primera edición a los 1,1 s en vez de 1,8 s.
+
+- **Arranque en `index.html`**: un script inline lee la cookie `polla_hint` (vencimiento del access token) y dispara la llamada de auth antes de que baje el JS:
+  - validate, si el token sigue vigente;
+  - refresh, si venció o si no hay pista fuera de `/login` (sesiones de antes de la pista);
+  - ninguna, sin pista en `/login`.
+
+  Marca `html[data-auth]` y deja la promesa en `window.__authBoot`. Toma el desfase de reloj guardado (`polla_clock_skew`) y usa el mismo Web Lock que el cliente.
+- **Shells** (`index.html`): copias estáticas del login y del layout, en tema claro y oscuro, que React reemplaza en su primer render. El del login lleva el título "POLLA" y "Ingresá con tu usuario", que eran el LCP de esa pantalla (2,56 s en mobile).
+- **`apiClient`** (`lib/apiClient.ts`):
+  - **Refresh clasificado**: solo 401/403 desloguean. Antes cualquier respuesta no OK (5xx, el 502 del proxy, red caída) cerraba la sesión. El 429 ya no cuenta como éxito; ahora es "no disponible".
+  - **Refresh entre pestañas**: con el Web Lock `polla-auth-refresh`, la pestaña que espera ve la pista renovada y no repite el refresh. Sin esto, dos pestañas renovando a la vez presentaban el mismo token y la API lo tomaba como reuso: revocaba la sesión.
+  - **Arranque y 401 tardíos**: los requests esperan al refresh del arranque, y un 401 tardío con la pista ya renovada repite el request sin pedir otro refresh.
+  - El refresh devuelve el usuario y se usa directo, sin un validate más.
+  - Timeout de 15 s en GET y de 10 s en el refresh.
+  - El desfase con el reloj del servidor (`polla_clock_skew`) se recalcula solo si la respuesta trajo una pista nueva. Calibrar contra una pista vieja guardaba un desfase falso.
+  - Errores claros: `TIMEOUT`, `NETWORK_ERROR`, `SESSION_UNAVAILABLE` (503).
+- **`AuthProvider`** (`providers/AuthProvider.tsx`):
+  - **Snapshot**: arranca con una copia del usuario en `localStorage` (`polla_session_v1`, `lib/sessionSnapshot.ts`), con los campos de la sesión que usa la UI y nada de contacto ni IP. Con ese snapshot no hay pantalla de carga: el rol, el menú y el tema salen de ahí mientras el servidor confirma.
+  - **Solo el rechazo del servidor desloguea**: antes cualquier error de validate (un 5xx, la red caída) cerraba la sesión. Sin snapshot y con la API caída, reintenta a los 2, 5 y 10 s antes de mandar al login.
+  - **Refresh proactivo un minuto antes del vencimiento**, según la pista, en lugar del intervalo fijo de 13 min. El intervalo de antes dependía de `user`; como cada validate traía un objeto nuevo, se reiniciaba cada 5 min y nunca llegaba a disparar. Ahora depende de `isAuth` y el `user` mantiene la referencia si no cambió. Sin pista (API anterior a la 1b) no hay timer: alcanza con el polling de validate. Con una pista vencida que el refresh no renueva, reintenta cada 30 s.
+  - **Pestaña dormida**: al volver con el token vencido, renueva ya.
+  - **Pestañas sincronizadas** (evento `storage` sobre el snapshot):
+    - un logout en una pestaña lleva a las demás al login;
+    - un login o cambio de usuario en otra pestaña se toma con validate;
+    - con otro usuario se vacía la caché de queries.
+  - **Logout con el access vencido**: pasa por refresh ante 401, así la API revoca la sesión y borra las cookies.
+- **Precarga** (`lib/startAuthBoot.ts`, `lib/routeData.ts`, `routes/chunks.ts`):
+  - El chunk de la pantalla actual se pide en paralelo con la llamada de auth. `/` se resuelve al inicio del rol del snapshot.
+  - Apenas la sesión responde, se piden los datos de Jugadas (ediciones del selector, quinielas, turnos) y de Cargar jugada (ediciones abiertas y activas, quinielas, turnos).
+  - Los hooks de datos se cargan con import dinámico, así el bundle inicial del login no crece.
+- **Opciones de consulta compartidas** (`hooks/useApi.ts`): los hooks y la precarga usan las mismas fábricas, así la clave de cada consulta se define en un solo lugar:
+  - genéricas: `apiQueryOptions`, `apiInfiniteQueryOptions`;
+  - por recurso: `editionsQueryOptions`, `editionPagesQueryOptions`, `lotteriesQueryOptions`, `schedulesQueryOptions`.
+- **`queryClient`** pasa a `lib/queryClient.ts` (antes en `App.tsx`), para que la precarga use la misma caché.
+- Se borran del `sessionStorage` las claves viejas `polla_auth_hint` y `polla_active_org`.
+- Tests (`__tests__/auth/`):
+  - el script inline real, ejecutado con `vm`;
+  - el refresh del cliente: 401, single-flight, denegado, no disponible, lock, 401 tardío, sin Web Locks, timeout;
+  - la pista, el snapshot y las claves de consulta.
+
 ### Fixed - 2026-12-07 (CLS e INP, fase 2 del plan de rendimiento)
 
 Arreglos chicos guiados por los selectors de Speed Insights (30 días al 7-dic).
