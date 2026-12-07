@@ -2,6 +2,7 @@ import { IOrganizationEntityBack } from '@helper/types/organization.type';
 import { supabase } from '@database/db.connection';
 import dayjs from 'dayjs';
 import { DEFAULT_ORG_ID } from 'envs';
+import { ForbiddenError, NotFoundError } from '@helper/errors';
 
 export class OrganizationRepository {
   async getById(id: string): Promise<IOrganizationEntityBack> {
@@ -131,5 +132,26 @@ export class OrganizationRepository {
     });
 
     if (error) throw error;
+  }
+
+  /**
+   * Baja lógica de la organización, sus grupos y sus usuarios.
+   * Devuelve los session_id revocados, para cortarlos en memoria.
+   */
+  async softDelete(id: string): Promise<string[]> {
+    if (id === DEFAULT_ORG_ID) {
+      throw new ForbiddenError('No se puede eliminar la organización por defecto');
+    }
+
+    const { data, error } = await supabase.rpc('soft_delete_organization', {
+      p_org_id: id,
+    });
+
+    if (error) {
+      if (error.code === 'P0002') throw new NotFoundError('Organización');
+      throw new Error(error.message);
+    }
+
+    return (data as string[] | null) ?? [];
   }
 }

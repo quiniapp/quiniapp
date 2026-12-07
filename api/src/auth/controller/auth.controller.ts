@@ -11,6 +11,7 @@ import { SESSION_CONFIG } from 'api/src/config/session.config';
 import { sessionCache } from 'api/src/session/cache/session.cache';
 import { activityCache } from 'api/src/session/cache/session-activity.cache';
 import { sseManager } from 'api/src/session/sse/session-sse.manager';
+import { expireCachedSessions } from 'api/src/session/helper/expire-cached-sessions';
 import { deviceStatsCache } from 'api/src/analytics/cache/device-stats.cache';
 import { clientStatsCache } from 'api/src/analytics/cache/client-stats.cache';
 import { detectDevice, parseUA } from 'api/src/analytics/helper/device-detector';
@@ -310,12 +311,7 @@ export class AuthController {
       await this.sessionRepository.revokeAllUserSessions(userId, 'user_logout_all');
 
       // Clean all sessions for this user from both caches and SSE
-      const userSessionIds = sessionCache.getSessionIdsByUserId(userId);
-      for (const id of userSessionIds) {
-        sessionCache.delete(id);
-        activityCache.delete(id);
-        sseManager.expire(id);
-      }
+      expireCachedSessions(sessionCache.getSessionIdsByUserId(userId));
 
       await this.auditRepository.log({
         user_id: userId,
