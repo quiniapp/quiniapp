@@ -4,6 +4,11 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Added - 2026-12-06 (bloqueo de usuarios)
+
+- **Bloquear y desbloquear usuarios desde la tabla** (`features/user-list/user-table.tsx`, `components/modals/BlockUserModal.tsx`, `hooks/mutations/users/useSetUserDisabled.ts`, `routes/routes.ts`): la columna "Estado" muestra "Bloqueado" (rojo), "Bloqueo por intentos" (con el botón de desbloquear cuenta de siempre) o "Activo", y suma un botón `Lock`/`LockOpen` que abre el modal de confirmación. La mutación llama a `PUT /user/:id/disabled` e invalida `['users']`.
+- **Botones según jerarquía**: Editar, Contraseña y Bloquear solo aparecen en las filas de usuarios que el rol actual puede gestionar (`canManageUserType`); en las demás la celda queda vacía.
+
 ### Fixed - 2026-12-06
 
 - **Eliminar una organización avisa si falla** (`features/organizations/index.tsx`): `handleConfirmDelete` mostraba el error solo en consola; ahora también lanza un `toast.error` con el mensaje de la API (por ejemplo, que la organización por defecto no se puede eliminar).
