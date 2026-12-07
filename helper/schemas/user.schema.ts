@@ -103,17 +103,23 @@ const phoneSchema = z.union([
 
 // Lista blanca de campos editables de un usuario (PUT /api/private/user/:id).
 // z.object descarta las claves desconocidas: password_hash, organization_id, disabled, locked_until, user_id, etc.
-export const updateUserSchema = z.object({
+const updateUserBaseSchema = z.object({
   number: z.number().int().nullable().optional(),
   name: z.string().optional(),
   last_name: z.string().nullable().optional(),
   address: z.string().nullable().optional(),
   email: z.string().nullable().optional(),
   phone: phoneSchema.optional(),
-  username: z.string().optional(),
+  // Los cajeros STREET no tienen username (null): la web lo manda igual, se trata como "sin cambio"
+  username: z.string().min(1).nullable().optional(),
   user_type: z.enum(USER_TYPE).optional(),
   cashier_type: z.enum(CASHIER_TYPE).nullable().optional(),
   fee: z.number().nullable().optional(),
   fee_plus: z.number().nullable().optional(),
   group_id: z.uuid().nullable().optional(),
 });
+
+export const updateUserSchema = updateUserBaseSchema.transform(({ username, ...rest }) =>
+  // username null (cajeros STREET) equivale a "sin cambio": la clave se omite
+  username == null ? rest : { ...rest, username }
+);

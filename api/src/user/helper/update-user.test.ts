@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { AppError } from '@helper/errors';
 import { USER_TYPE } from '@helper/types/user.type';
 import { updateUserSchema } from '@helper/schemas/user.schema';
-import { assertCanAssignUserType } from './user-permissions';
+import { assertCanAssignUserType, assertGroupUnchanged } from './user-permissions';
 
 // AppError fija el prototipo en AppError.prototype, por eso instanceof ForbiddenError falla: se valida el código 403.
 const isForbidden = (e: unknown) =>
@@ -58,4 +58,48 @@ test('updateUserSchema rechaza phone con letras o símbolos', () => {
 test('updateUserSchema deja phone ausente si no viene', () => {
   const result = updateUserSchema.parse({ name: 'A' });
   assert.equal('phone' in result, false);
+});
+
+test('updateUserSchema trata username null como ausente', () => {
+  const result = updateUserSchema.parse({ username: null });
+  assert.equal('username' in result, false);
+});
+
+test("updateUserSchema rechaza username ''", () => {
+  assert.throws(() => updateUserSchema.parse({ username: '' }));
+});
+
+test('updateUserSchema acepta el payload completo de un cajero STREET como lo manda la web', () => {
+  const result = updateUserSchema.parse({
+    user_id: 'u',
+    number: 5,
+    phone: '1155667788',
+    name: 'Cajero',
+    user_type: 'CASHIER',
+    cashier_type: 'STREET',
+    fee: 10,
+    fee_plus: 2,
+    username: null,
+    group_id: '8f14e45f-ceea-4f6a-9d38-1c9b5a3e2f10',
+    last_name: 'Perez',
+    address: 'Calle 1',
+    disabled: false,
+  });
+  assert.equal('user_id' in result, false);
+  assert.equal('disabled' in result, false);
+  assert.equal('username' in result, false);
+  assert.equal(result.phone, 1155667788);
+  assert.equal(result.cashier_type, 'STREET');
+});
+
+test('assertGroupUnchanged: undefined o igual al actual no tira', () => {
+  assert.doesNotThrow(() => assertGroupUnchanged(undefined, 'g1'));
+  assert.doesNotThrow(() => assertGroupUnchanged('g1', 'g1'));
+  assert.doesNotThrow(() => assertGroupUnchanged(null, null));
+});
+
+test('assertGroupUnchanged: un grupo distinto tira 403', () => {
+  assert.throws(() => assertGroupUnchanged('g2', 'g1'), isForbidden);
+  assert.throws(() => assertGroupUnchanged(null, 'g1'), isForbidden);
+  assert.throws(() => assertGroupUnchanged('g1', null), isForbidden);
 });

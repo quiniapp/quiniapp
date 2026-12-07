@@ -6,7 +6,7 @@ import { BadRequestError, ForbiddenError } from '@helper/errors';
 import { IUserEntityFront, USER_TYPE } from '@helper/types/user.type';
 import { asyncHandler } from '../../middlewares/error.middleware';
 import { updateUserSchema } from '@helper/schemas/user.schema';
-import { assertCanAssignUserType } from '../helper/user-permissions';
+import { assertCanAssignUserType, assertGroupUnchanged } from '../helper/user-permissions';
 
 export class UserRouter {
   public router: Router;
@@ -169,7 +169,12 @@ export class UserRouter {
       assertCanAssignUserType(user.user.user_type, payload.user_type);
     }
 
-    const updatedUser = await this.controller.update(user_id, payload, target.organization_id);
+    // El grupo se mueve por /assign-to-group y /remove-from-group; acá solo se tolera el valor actual
+    assertGroupUnchanged(payload.group_id, target.group_id);
+    const changes = { ...payload };
+    delete changes.group_id;
+
+    const updatedUser = await this.controller.update(user_id, changes, target.organization_id);
 
     const response: APIResponse<IUserEntityFront> = {
       data: {

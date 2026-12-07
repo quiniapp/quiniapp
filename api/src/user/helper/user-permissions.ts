@@ -17,6 +17,19 @@ export function assertCanAssignUserType(actorType: USER_TYPE, newType: USER_TYPE
 }
 
 /**
+ * El grupo de un usuario no se cambia desde la edición: eso lo hacen /assign-to-group y
+ * /remove-from-group, que validan quién puede mover a quién. Acá solo se admite el valor actual.
+ */
+export function assertGroupUnchanged(
+  payloadGroupId: string | null | undefined,
+  targetGroupId: string | null
+): void {
+  if (payloadGroupId !== undefined && payloadGroupId !== targetGroupId) {
+    throw new ForbiddenError('El grupo se cambia desde la sección Grupos');
+  }
+}
+
+/**
  * Regla de quién gestiona a quién (blanqueo, bloqueo, edición). Pura: tira ForbiddenError.
  * actorNetworkOrgIds = org del actor + descendientes; solo importa para CAPITALIST.
  * Ante la duda, deniega.
