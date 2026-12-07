@@ -1,0 +1,47 @@
+import { ForbiddenError } from '@helper/errors';
+import { USER_TYPE } from '@helper/types/user.type';
+import { canManageUserType } from '@helper/user/user-hierarchy';
+
+interface PermissionSubject {
+  user_id: string;
+  user_type: USER_TYPE;
+  organization_id: string;
+}
+
+/**
+ * Regla de quién gestiona a quién (blanqueo, bloqueo, edición). Pura: tira ForbiddenError.
+ * actorNetworkOrgIds = org del actor + descendientes; solo importa para CAPITALIST.
+ * Ante la duda, deniega.
+ */
+export function assertCanManageUser(
+  actor: PermissionSubject,
+  target: PermissionSubject,
+  actorNetworkOrgIds: string[]
+): void {
+  if (actor.user_id === target.user_id) {
+    throw new ForbiddenError('No podés gestionarte a vos mismo');
+  }
+
+  if (!canManageUserType(actor.user_type, target.user_type)) {
+    throw new ForbiddenError('No podés gestionar a un usuario de igual o mayor jerarquía');
+  }
+
+  const sameOrg = target.organization_id === actor.organization_id;
+  const orgError = new ForbiddenError('Solo podés gestionar usuarios de tu organización');
+
+  switch (actor.user_type) {
+    case USER_TYPE.OWNER:
+      if (target.user_type === USER_TYPE.CAPITALIST) return;
+      if (!sameOrg) throw orgError;
+      return;
+    case USER_TYPE.CAPITALIST:
+      if (!actorNetworkOrgIds.includes(target.organization_id)) throw orgError;
+      return;
+    case USER_TYPE.SUPERADMIN:
+    case USER_TYPE.ADMIN:
+      if (!sameOrg) throw orgError;
+      return;
+    default:
+      throw new ForbiddenError('No tenés permisos para gestionar usuarios');
+  }
+}
