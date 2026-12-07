@@ -64,9 +64,15 @@ solo `service_role`, todo en una transacción:
    (el único es parcial).
 6. Devuelve los `session_id` revocados.
 
-Rechaza la org por defecto. Toca solo `organizations`, `users` y `sessions`, que son
-tablas chicas y van por índice. `hard_delete_organization` queda como está: la sigue
-usando el rollback de alta de org o grupo (org recién creada, sin datos).
+La org por defecto no se rechaza en la RPC sino en la API (la ruta y
+`OrganizationRepository.softDelete`); pgTAP no lo cubre. La RPC toca solo
+`organizations`, `users` y `sessions`, que son tablas chicas y van por índice.
+`hard_delete_organization` queda como está: la sigue usando el rollback de alta de
+org o grupo (org recién creada, sin datos). Ojo: que esté vacía no la hace barata. Su
+costo depende del tamaño de las tablas: el `DELETE` sobre `bets` y `bets_archive` por
+`organization_id` solo puede usar índices parciales y termina en un recorrido
+completo (~1,5 s en local incluso para una org vacía; se estiman 3-4 s en prod y
+creciendo). Queda como seguimiento conocido.
 
 ### API
 
@@ -88,7 +94,8 @@ usando el rollback de alta de org o grupo (org recién creada, sin datos).
 
 - pgTAP (`api/supabase/tests/database/`): borrar org raíz marca org, grupos y
   usuarios, revoca sesiones y no toca jugadas. Borrar grupo deja a sus miembros
-  "sin grupo" y borra a su superadmin. La org por defecto se rechaza.
+  "sin grupo" y borra a su superadmin. (La org por defecto se rechaza en la API, no
+  en la RPC, y no está cubierta por pgTAP.)
 - `EXPLAIN` de la RPC sobre perf-org local: sin seq scan sobre tablas grandes.
 - Prueba manual en local: borrar org por la API; el usuario con sesión abierta queda
   afuera.
@@ -96,9 +103,11 @@ usando el rollback de alta de org o grupo (org recién creada, sin datos).
 
 ## Decisiones mías (a revisar)
 
-- Las otras instancias de la API (el backup de Render) se enteran de las sesiones
-  revocadas por el job de monitor, que corre cada 30 min. Railway, que atiende
-  normalmente, las corta al instante.
+- El corte en las otras instancias de la API (el backup de Render) es prácticamente
+  inmediato: `isAuthenticated` lee al usuario de la base con `deleted_at IS NULL` en
+  cada request. Solo una conexión SSE ya abierta en otra instancia queda viva hasta
+  el job de monitor, que corre cada 30 min. Railway, que atiende normalmente, las
+  corta al instante.
 - Quinielas, horarios y cuenta corriente del grupo u org borrados quedan en la base
   sin uso (nadie los consulta porque la org no aparece). No se limpian.
 - Los jobs y crons no recorren organizaciones, así que no hace falta filtrarlos.

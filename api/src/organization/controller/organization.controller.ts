@@ -10,6 +10,7 @@ import { globalCacheManager } from 'src/cache/CacheManager';
 import {
   getOrganizationAllCacheKey,
   getOrganizationChildrenCacheKey,
+  invalidateAllOrgNetworkIds,
   invalidateOrganizations,
 } from 'src/cache/cacheInvalidation';
 
@@ -152,6 +153,7 @@ export class OrganizationController {
       const sessionIds = await this.repository.softDelete(organization_id);
       expireCachedSessions(sessionIds);
       invalidateOrganizations();
+      invalidateAllOrgNetworkIds();
     } catch (error) {
       console.error('Organization delete error:', error);
       throw error instanceof Error ? error : new Error('Unknown error');

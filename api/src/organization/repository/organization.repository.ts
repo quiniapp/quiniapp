@@ -2,7 +2,7 @@ import { IOrganizationEntityBack } from '@helper/types/organization.type';
 import { supabase } from '@database/db.connection';
 import dayjs from 'dayjs';
 import { DEFAULT_ORG_ID } from 'envs';
-import { ForbiddenError, NotFoundError } from '@helper/errors';
+import { AppError, ForbiddenError } from '@helper/errors';
 
 export class OrganizationRepository {
   async getById(id: string): Promise<IOrganizationEntityBack> {
@@ -148,7 +148,9 @@ export class OrganizationRepository {
     });
 
     if (error) {
-      if (error.code === 'P0002') throw new NotFoundError('Organización');
+      if (error.code === 'P0002') {
+        throw new AppError('Organización no encontrada', 404, 'NOT_FOUND', true);
+      }
       throw new Error(error.message);
     }
 

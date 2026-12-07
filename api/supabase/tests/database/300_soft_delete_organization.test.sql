@@ -4,7 +4,7 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 
-SELECT plan(23);
+SELECT plan(29);
 
 -- Datos. R = raíz, G = grupo (hijo de R), X = org ajena, R2 = org nueva.
 INSERT INTO organizations (organization_id, name, parent_organization_id) VALUES
@@ -121,11 +121,47 @@ SELECT throws_ok(
   $$SELECT soft_delete_organization(gen_random_uuid())$$,
   'P0002', NULL, 'una org inexistente levanta P0002');
 
+-- Escenario 3b: borrar una raíz con un grupo todavía ACTIVO (cascada).
+INSERT INTO organizations (organization_id, name, parent_organization_id) VALUES
+  ('a0000000-0000-0000-0000-000000000007', 'Soft R3', NULL),
+  ('a0000000-0000-0000-0000-000000000008', 'Soft G3', 'a0000000-0000-0000-0000-000000000007');
+INSERT INTO users (user_id, name, username, user_type, organization_id, group_id, number, cashier_type, fee, fee_plus) VALUES
+  ('b0000000-0000-0000-0000-000000000007', 'sup3', 'soft_sup3', 'SUPERADMIN',
+   'a0000000-0000-0000-0000-000000000008', 'a0000000-0000-0000-0000-000000000008', NULL, NULL, NULL, NULL),
+  ('b0000000-0000-0000-0000-000000000008', 'caj3', 'soft_caj3', 'CASHIER',
+   'a0000000-0000-0000-0000-000000000007', 'a0000000-0000-0000-0000-000000000008', 9003, 'PC', 0, 0);
+INSERT INTO sessions (session_id, user_id, organization_id, expires_at, refresh_token_hash) VALUES
+  ('c0000000-0000-0000-0000-000000000007', 'b0000000-0000-0000-0000-000000000007', 'a0000000-0000-0000-0000-000000000008', now() + interval '1 day', 'soft-h-sup3'),
+  ('c0000000-0000-0000-0000-000000000008', 'b0000000-0000-0000-0000-000000000008', 'a0000000-0000-0000-0000-000000000007', now() + interval '1 day', 'soft-h-caj3');
+
+CREATE TEMP TABLE ret3 AS
+  SELECT soft_delete_organization('a0000000-0000-0000-0000-000000000007') AS ids;
+
+SELECT isnt(
+  (SELECT deleted_at FROM organizations WHERE organization_id = 'a0000000-0000-0000-0000-000000000008'),
+  NULL, 'cascada: el grupo activo G3 queda con deleted_at');
+SELECT isnt(
+  (SELECT deleted_at FROM users WHERE user_id = 'b0000000-0000-0000-0000-000000000007'),
+  NULL, 'cascada: el superadmin de G3 queda dado de baja');
+SELECT isnt(
+  (SELECT deleted_at FROM users WHERE user_id = 'b0000000-0000-0000-0000-000000000008'),
+  NULL, 'cascada: el cajero de R3 en G3 queda dado de baja');
+SELECT is(
+  (SELECT count(*)::int FROM sessions
+    WHERE session_id IN ('c0000000-0000-0000-0000-000000000007',
+                         'c0000000-0000-0000-0000-000000000008')
+      AND is_active = false AND revoked_reason = 'organization_deleted'),
+  2, 'cascada: las dos sesiones quedan revocadas');
+SELECT is(
+  (SELECT cardinality(ids) FROM ret3), 2, 'cascada: la RPC devolvió 2 session_id');
+
 -- Escenario 4: permisos.
 SELECT function_privs_are('public', 'soft_delete_organization', ARRAY['uuid'], 'anon', ARRAY[]::text[],
   'anon no puede ejecutarla');
 SELECT function_privs_are('public', 'soft_delete_organization', ARRAY['uuid'], 'authenticated', ARRAY[]::text[],
   'authenticated no puede ejecutarla');
+SELECT function_privs_are('public', 'soft_delete_organization', ARRAY['uuid'], 'service_role', ARRAY['EXECUTE'],
+  'service_role puede ejecutarla');
 
 SELECT * FROM finish();
 ROLLBACK;

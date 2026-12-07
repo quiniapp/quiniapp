@@ -100,6 +100,14 @@ export function invalidateOrgNetworkIds(organization_id: string): void {
   globalCacheManager.invalidate(`org:${organization_id}:network-ids`);
 }
 
+/**
+ * Invalidate the network IDs cache of every organization.
+ * Call when an organization is deleted: the ancestors' caches still list it.
+ */
+export function invalidateAllOrgNetworkIds(): void {
+  globalCacheManager.invalidateMatching(/^org:[^:]+:network-ids$/);
+}
+
 // ====== Organization cache keys ======
 
 export function getOrganizationAllCacheKey(): string {

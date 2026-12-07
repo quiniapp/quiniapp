@@ -1,6 +1,6 @@
-import { sessionCache } from '../cache/session.cache';
-import { activityCache } from '../cache/session-activity.cache';
-import { sseManager } from '../sse/session-sse.manager';
+import { sessionCache } from 'api/src/session/cache/session.cache';
+import { activityCache } from 'api/src/session/cache/session-activity.cache';
+import { sseManager } from 'api/src/session/sse/session-sse.manager';
 
 /**
  * Corta en memoria las sesiones dadas: las saca de los caches y avisa por SSE

@@ -394,7 +394,7 @@ export class OrganizationRouter {
       console.error(error);
       if (error instanceof AppError) {
         const response: APIResponse<null> = {
-          error: { error: error.errorCode as unknown as ERROR_TYPE, message: error.message },
+          error: { code: error.errorCode, message: error.message },
         };
         res.status(error.statusCode).json(response);
         return;

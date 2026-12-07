@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { expireCachedSessions } from './expire-cached-sessions';
-import { sessionCache } from '../cache/session.cache';
-import { activityCache } from '../cache/session-activity.cache';
+import { sessionCache } from 'api/src/session/cache/session.cache';
+import { activityCache } from 'api/src/session/cache/session-activity.cache';
 
 const entry = () => ({
   user_id: 'u1',
