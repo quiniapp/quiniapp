@@ -6,7 +6,7 @@ import type { SessionUser } from './authBoot';
  * para rol, menú y encabezado: nada de teléfono, mail, dirección ni datos de
  * login. Se borra en logout y cuando el servidor rechaza la sesión.
  */
-const SNAPSHOT_KEY = 'qa_session_v1';
+export const SNAPSHOT_KEY = 'qa_session_v1';
 
 const SNAPSHOT_FIELDS = [
   'user_id',

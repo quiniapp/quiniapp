@@ -24,7 +24,13 @@ import {
   isAccessFresh,
   msUntilProactiveRefresh,
 } from '@/lib/sessionHint';
-import { clearSnapshot, readSnapshot, sameUser, writeSnapshot } from '@/lib/sessionSnapshot';
+import {
+  clearSnapshot,
+  readSnapshot,
+  sameUser,
+  SNAPSHOT_KEY,
+  writeSnapshot,
+} from '@/lib/sessionSnapshot';
 
 /** Reintentos del arranque cuando la API no responde (5xx, red, timeout). */
 const BOOT_RETRY_DELAYS_MS = [2_000, 5_000, 10_000];
@@ -60,23 +66,28 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   const lastValidateRef = useRef<number>(0);
   const userRef = useRef<SessionUser | null>(initial.snapshot);
 
-  const setSession = useCallback((u: SessionUser | null) => {
-    setOptimisticAuth(false);
-    if (u) {
-      // Mismo usuario → misma referencia: nadie re-renderiza por el polling de validate
-      if (!sameUser(userRef.current, u)) {
-        userRef.current = u;
-        setUser(u);
-        writeSnapshot(u);
+  const setSession = useCallback(
+    (u: SessionUser | null) => {
+      setOptimisticAuth(false);
+      if (u) {
+        // Otro usuario (logout y login en otra pestaña): nada de la caché del anterior
+        if (userRef.current && userRef.current.user_id !== u.user_id) queryClient.clear();
+        // Mismo usuario → misma referencia: nadie re-renderiza por el polling de validate
+        if (!sameUser(userRef.current, u)) {
+          userRef.current = u;
+          setUser(u);
+          writeSnapshot(u);
+        }
+        setIsAuth(true);
+      } else {
+        userRef.current = null;
+        setUser(null);
+        setIsAuth(false);
+        clearSnapshot();
       }
-      setIsAuth(true);
-    } else {
-      userRef.current = null;
-      setUser(null);
-      setIsAuth(false);
-      clearSnapshot();
-    }
-  }, []);
+    },
+    [queryClient]
+  );
 
   /** Sesión rechazada por el servidor: limpiar todo lo local, sin llamar a logout. */
   const dropSession = useCallback(() => {
@@ -93,8 +104,8 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   const checkSession = useCallback(async (): Promise<SessionCheck> => {
     if (!isAccessFresh()) {
       const result = await apiClient.refreshSession();
-      // Sin usuario solo si otra pestaña renovó: si no lo tenemos, se pide a validate
-      if (result.outcome !== 'ok' || result.user || userRef.current) return result;
+      // Sin usuario = otra pestaña renovó, quizás con otro login: se pregunta a validate
+      if (result.outcome !== 'ok' || result.user) return result;
     }
     try {
       const u = await apiClient.get<SessionUser>(BACKEND_ROUTES.auth.validate);
@@ -153,7 +164,10 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
       setLoading(true);
       try {
         const endpoint = logoutAll ? BACKEND_ROUTES.auth.logoutAll : BACKEND_ROUTES.auth.logout;
-        await apiClient.post(endpoint, undefined, { _skipRefreshRetry: true });
+        // Con refresh ante 401: si el access venció (pestaña dormida), sin esto la
+        // API no revocaba la sesión ni borraba las cookies, y el próximo arranque
+        // volvía a entrar solo con el refresh token.
+        await apiClient.post(endpoint);
       } catch {
         // no-op - even if logout fails on server, clear local session
       } finally {
@@ -260,24 +274,51 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   useEffect(() => {
     if (!isAuth) return;
     let timer: number | undefined;
+    // Un refresh en vuelo puede terminar después del cleanup: no reprogramar
+    let cancelled = false;
 
     const schedule = (delay: number) => {
+      if (cancelled) return;
       timer = window.setTimeout(async () => {
         // Otra pestaña (o el arranque) ya renovó: solo reprogramar
         if (msUntilProactiveRefresh() > 5_000) return schedule(nextDelay());
         const result = await apiClient.refreshSession();
+        if (cancelled) return;
         if (result.outcome === 'denied') return dropSession();
         if (result.outcome === 'unavailable') return schedule(REFRESH_RETRY_MS);
         if (result.user) return; // el evento de sesión reprograma vía sessionTick
-        schedule(nextDelay());
+        // ok sin pista renovada (cookie ilegible): no insistir cada 5 s
+        schedule(msUntilProactiveRefresh() > 5_000 ? nextDelay() : REFRESH_RETRY_MS);
       }, delay);
     };
     // Jitter de hasta 15 s para que las pestañas no se despierten juntas
     const nextDelay = () => Math.max(5_000, msUntilProactiveRefresh() - Math.random() * 15_000);
 
     schedule(nextDelay());
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [isAuth, sessionTick, dropSession]);
+
+  // Otra pestaña cerró sesión, entró o cambió de usuario (el snapshot y las
+  // cookies son compartidos): esta pestaña se pone al día.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== SNAPSHOT_KEY) return;
+      const other = readSnapshot();
+      if (!other) {
+        if (userRef.current) dropSession();
+        return;
+      }
+      if (userRef.current?.user_id === other.user_id) return;
+      setSession(other); // limpia la caché si había otro usuario
+      lastValidateRef.current = 0;
+      void validate(); // usuario completo
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [dropSession, setSession, validate]);
 
   // Revalidar al volver a la pestaña/ventana con throttle
   useEffect(() => {

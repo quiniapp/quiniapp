@@ -8,7 +8,11 @@ All notable changes to the Web workspace are documented in this file.
 
 Desplegar **después** de la API con la fase 1b (cookie de pista `qa_hint` y refresh que devuelve `user`). Con una API vieja funciona, pero hace llamadas de más.
 
-Antes, toda ruta privada esperaba a `auth/validate` sin pintar nada (`#root` vacío hasta ejecutar todo el JS). Con el access token vencido eran tres llamadas en serie: validate 401 → refresh → validate. Medido en local con red lenta, con la sesión válida y el access token vencido: primer arranque, de 3 llamadas a 1 y la app pasa de 4,1 s a 3,7 s; recarga, de 1,5 s a 1,06 s. En producción cada llamada cuesta 0,5–2 s.
+Antes, toda ruta privada esperaba a `auth/validate` sin pintar nada (`#root` vacío hasta ejecutar todo el JS). Con el access token vencido eran tres llamadas en serie: validate 401 → refresh → validate. Medido en local con red lenta y la sesión válida:
+
+- Primer arranque con el access token vencido: de 3 llamadas a 1, y la app pasa de 4,1 s a 3,6 s.
+- Recarga: la app ya no espera a validate. Con validate demorado 1,5 s, el sidebar real aparece a los ~430 ms.
+- En local la API responde en ms; en producción cada llamada cuesta 0,5–2 s, así que la ganancia es mayor.
 
 - **Shell estático y arranque de auth en `index.html`**:
   - Un script inline lee la cookie de pista antes de descargar el JS.
@@ -22,7 +26,8 @@ Antes, toda ruta privada esperaba a `auth/validate` sin pintar nada (`#root` vac
   - Web Lock `qa-auth-refresh` entre pestañas, compartido con el script de `index.html`.
   - La pestaña que espera el lock y ve la pista renovada no repite el refresh: usa las cookies nuevas.
   - Por qué: con dos pestañas refrescando a la vez, la que pierde presentaba un token ya rotado, y la Polla lo trata como reuso y revoca la sesión.
-  - Sin Web Locks (navegadores viejos), un 401 del refresh con la pista ya renovada cuenta como ok.
+  - Sin Web Locks (iOS 15.0–15.3), todo refresh espera al del arranque, y un 401 del refresh con la pista ya renovada cuenta como ok.
+  - Un 401 tardío (request que salió con la pista vieja y volvió cuando el refresh ya había terminado) repite el request sin pedir otro refresh.
 - **Refresh clasificado** (`lib/apiClient.ts`, `lib/authBoot.ts`):
   - Solo 401/403 deslogean.
   - 429, 5xx, timeout (10 s), red caída o un 502 del proxy no deslogean: el request falla con `SESSION_UNAVAILABLE` (503) y la sesión sigue.
@@ -39,10 +44,13 @@ Antes, toda ruta privada esperaba a `auth/validate` sin pintar nada (`#root` vac
   - El refresh proactivo se programa desde la pista (un minuto antes del vencimiento, con jitter) en lugar de cada 13–14 min fijos.
   - Al volver a una pestaña dormida con el token vencido, se renueva enseguida.
   - El `user` mantiene la misma referencia si no cambió: el polling de validate cada 5 min ya no re-renderiza a todos.
+  - El timer del refresh proactivo no se reprograma después de un logout (un refresh en vuelo al desmontar), y si la pista no se renueva reintenta cada 30 s, no cada 5 s.
 - **Desfase de reloj** (`lib/sessionHint.ts`):
   - Después de cada login o refresh se guarda la diferencia con el reloj del servidor (`qa_clock_skew`).
   - El arranque la aplica: con un teléfono con la hora corrida, el arranque llamaría a validate con el token vencido (o a refresh con el vigente).
   - Si la pista dice "vigente" pero validate da 401, se prueba refresh antes de desloguear.
+- **Pestañas sincronizadas** (`AuthProvider`, evento `storage` sobre el snapshot): un logout en una pestaña lleva a las demás al login; un login (o un cambio de usuario) en otra pestaña se toma con validate. Si el usuario cambia, se vacía la caché de queries: no quedan datos del anterior.
+- **Logout con el access vencido** (`AuthProvider.logout`): ahora pasa por refresh ante 401 y repite. Antes, con la pestaña dormida, el logout recibía 401, la API no revocaba la sesión ni borraba las cookies, y la próxima carga volvía a entrar sola con el refresh token.
 - **Login sin refresh ante 401** (`AuthProvider.login` con `_skipRefreshRetry`): antes una contraseña incorrecta disparaba un refresh, y el mensaje que se mostraba era el de ese refresh fallido. Ahora se muestra el de la API (incluye bloqueo por intentos).
 - **Headers** (`apiClient`): los del que llama se suman a los base. Antes los reemplazaban y se perdía `X-Requested-With`.
 - **Guard** (`protected/protected-routes.tsx`): con snapshot renderiza la app sin esperar; sin snapshot, `LayoutSkeleton` mientras responde el arranque.

@@ -120,18 +120,28 @@ class ApiClient {
    * y entre pestañas (Web Lock): con dos pestañas haciendo refresh a la vez, la
    * que pierde presentaría un token ya rotado y la API lo tomaría como reuso. La
    * pestaña que espera el lock ve la pista renovada y no repite el refresh.
+   *
+   * `sentWith`: la pista con la que salió el request que recibió 401. Si desde
+   * entonces cambió y quedó vigente, un refresh ya terminó (un 401 tardío de un
+   * request viejo): se repite el request sin pedir otro.
    */
-  refreshSession(): Promise<RefreshResult> {
+  refreshSession(sentWith?: number): Promise<RefreshResult> {
+    if (sentWith !== undefined && hintRenewedSince(sentWith)) {
+      return Promise.resolve({ outcome: 'ok' });
+    }
     if (!this.refreshInFlight) {
-      this.refreshInFlight = this.runRefresh().finally(() => {
+      this.refreshInFlight = this.runRefresh(sentWith ?? readHint()).finally(() => {
         this.refreshInFlight = null;
       });
     }
     return this.refreshInFlight;
   }
 
-  private async runRefresh(): Promise<RefreshResult> {
-    const before = readHint();
+  private async runRefresh(before: number): Promise<RefreshResult> {
+    // El refresh del arranque (index.html) corre fuera de este cliente: se lo
+    // espera. Sin Web Locks (iOS 15.0–15.3) es lo único que evita mandar un
+    // segundo refresh con la misma cookie, que la API tomaría como reuso.
+    await this.waitForBoot();
     const attempt = async (): Promise<RefreshResult> => {
       if (hintRenewedSince(before)) return { outcome: 'ok' };
       const result = await this.postRefresh();
@@ -214,6 +224,7 @@ class ApiClient {
 
     let response: Response;
     let data: APIResponse<T>;
+    const hintAtSend = readHint();
     try {
       try {
         response = await fetch(url, {
@@ -253,7 +264,7 @@ class ApiClient {
     if (!response.ok || data.error) {
       // 401: access vencido o revocado → renovar y repetir una vez.
       if (response.status === 401 && !_skipRefreshRetry) {
-        return this.handleUnauthorized<T>(endpoint, config);
+        return this.handleUnauthorized<T>(endpoint, config, hintAtSend);
       }
       throw new ApiError(
         response.status,
@@ -277,8 +288,12 @@ class ApiClient {
     return Object.values(responseData)[0] as T;
   }
 
-  private async handleUnauthorized<T>(endpoint: string, config: RequestConfig): Promise<T> {
-    const { outcome } = await this.refreshSession();
+  private async handleUnauthorized<T>(
+    endpoint: string,
+    config: RequestConfig,
+    hintAtSend: number
+  ): Promise<T> {
+    const { outcome } = await this.refreshSession(hintAtSend);
     if (outcome === 'ok') {
       return this.request<T>(endpoint, { ...config, _skipRefreshRetry: true });
     }
@@ -313,10 +328,11 @@ class ApiClient {
       }
     };
 
+    const hintAtSend = readHint();
     const res = await send();
     if (res.status !== 401) return res;
 
-    const { outcome } = await this.refreshSession();
+    const { outcome } = await this.refreshSession(hintAtSend);
     if (outcome === 'ok') return send();
     throw this.refreshFailure(outcome);
   }

@@ -148,6 +148,36 @@ describe('apiClient: 401 y refresh', () => {
     expect(env.events).not.toContain('auth:expired');
   });
 
+  it('un 401 tardío de un request que salió con la pista vieja no pide otro refresh', async () => {
+    env.document.cookie = hintIn(-60_000);
+    dataHandler = () => {
+      // Mientras el request viajaba, otro refresh terminó y renovó la pista
+      env.document.cookie = hintIn(15 * 60_000);
+      dataHandler = () => jsonResponse(200, { data: { ticket: [3] } });
+      return jsonResponse(401, { error: { code: 'UNAUTHORIZED', message: 'vencido' } });
+    };
+    const api = await loadClient();
+
+    await expect(api.get('/x')).resolves.toEqual([3]);
+    expect(calls('/api/auth/refresh')).toBe(0);
+  });
+
+  it('sin Web Locks, un refresh espera al del arranque y no manda otro con la misma cookie', async () => {
+    env = installBrowserEnv({ withLocks: false });
+    vi.stubGlobal('fetch', fetchMock);
+    env.document.cookie = hintIn(-60_000);
+    const api = await loadClient();
+    let finishBoot!: () => void;
+    api.setBootGate(new Promise<void>((r) => (finishBoot = r)));
+
+    const pending = api.refreshSession(); // p. ej. el timer proactivo o un focus
+    env.document.cookie = hintIn(15 * 60_000); // el refresh del arranque renovó
+    finishBoot();
+
+    await expect(pending).resolves.toEqual({ outcome: 'ok' });
+    expect(calls('/api/auth/refresh')).toBe(0);
+  });
+
   it('el refresh ok devuelve el usuario y calibra el desfase de reloj', async () => {
     env.document.cookie = hintIn(-60_000);
     const api = await loadClient();
