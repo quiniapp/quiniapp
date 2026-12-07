@@ -180,8 +180,10 @@ const HeaderPlayDetail = () => {
         </Flex>
       )}
 
+      {/* Sin fallback visible: el modal se superpone, y un texto en el flujo del
+          header empujaba la página mientras bajaba el chunk. */}
       {isRepeatOpen && (
-        <Suspense fallback={<div className="p-4 text-sm text-slate-300">Cargando…</div>}>
+        <Suspense fallback={null}>
           <RepeatTicketModal
             isOpen={isRepeatOpen}
             title={'Repetir Ticket'}

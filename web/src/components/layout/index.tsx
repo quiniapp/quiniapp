@@ -35,6 +35,9 @@ const Layout = () => {
             style={{
               scrollbarWidth: 'thin',
               scrollbarColor: '#666 transparent',
+              // Reserva el lugar del scrollbar: si no, al aparecer angosta el contenido y
+              // todo se reacomoda (CLS) cuando una lista pasa a tener scroll.
+              scrollbarGutter: 'stable',
             }}
           >
             {isRouteLoading && (
