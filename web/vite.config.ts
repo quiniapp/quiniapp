@@ -40,6 +40,13 @@ function vendorChunkName(rawId: string): string | null {
   const id = normalizeId(rawId);
 
   if (id.includes('node_modules')) {
+    // Atribución de Web Vitals (lib/vitalsDebug.ts): se importa solo con
+    // localStorage.vitals_debug = '1'. Sin grupo queda en su propio chunk
+    // diferido; en 'vendor' se precargaría para todos.
+    if (id.includes('/node_modules/web-vitals/')) {
+      return null;
+    }
+
     // PDF generation (lazy-loaded, separate chunk)
     // DEBE estar primero porque NO depende de React
     if (id.includes('jspdf')) {

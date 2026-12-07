@@ -8,6 +8,12 @@ All notable changes to the API workspace are documented in this file.
 
 > **Despliegue (bloqueo de usuarios):** sin migración. Desplegar la API antes que la web: el botón Bloquear llama a una ruta nueva (`PUT /user/:id/disabled`) y una API vieja responde 404. La API nueva tiene que llegar a todas las instancias (Railway y Render), porque solo el middleware nuevo revisa `disabled`.
 
+### Added - 2026-12-07 (Server-Timing, fase 0 del plan de rendimiento)
+
+- **Cabecera `Server-Timing` en todas las respuestas** (`src/middlewares/server-timing.middleware.ts`, `src/index.ts`): `total` (desde que el request entra hasta que se escriben las cabeceras, incluye CORS, rate limit y body parsers) y `auth`, la duración de `isAuthenticated` / `isPollaAuthenticated`, medida envolviéndolos con `timed('auth', …)` sin tocarlos por dentro. Se ve en la pestaña Network del navegador (Timing) y separa el tiempo de la API del de la red y el proxy de Vercel. Solo lleva duraciones, ningún dato del request. Por qué: es la línea de base para medir el cache de usuario y el refresh sin bcrypt de la fase 1.
+  - Se engancha a `res.writeHead`, por donde pasa toda respuesta (también `res.end()` sin cabeceras previas); Node mezcla la cabecera con las que reciba `writeHead`.
+  - Tests con `node:test` (`npx tsx --test src/middlewares/server-timing.middleware.test.ts`): formato, respuesta sin `writeHead` explícito, cabeceras pasadas a `writeHead`, middleware async y middleware que falla.
+
 ### Fixed - 2026-12-06 (revisión final del bloqueo de usuarios)
 
 - **Crear usuarios** (`POST /api/private/user`, `newUserhandler`): ahora llama a `assertCanAssignUserType`, así que nadie crea un usuario de su mismo nivel o superior (un SUPERADMIN ya no crea CAPITALIST/SUPERADMIN, un CAPITALIST no crea otro CAPITALIST; el rechazo del tipo OWNER queda cubierto). Cierra el camino paralelo al escalamiento por `PUT /:id`.
