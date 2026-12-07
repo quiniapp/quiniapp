@@ -4,6 +4,10 @@ All notable changes to the Helper workspace are documented in this file.
 
 ## [Unreleased]
 
+### Added - 2026-12-07 (cookie de pista de sesión, fase 1b del plan de rendimiento)
+
+- **`SESSION_HINT_COOKIE`** (`helper/config/session.config.ts`, `'qa_hint'`) y **`POLLA_HINT_COOKIE`** (`helper/polla/config/session.config.ts`, `'polla_hint'`): nombre de la cookie legible desde JS que pone la API en login y refresh. Su valor es hasta cuándo vale el access token (epoch en ms); no lleva ningún token. Compartidos para que la web (fase 3) y la API usen el mismo nombre.
+
 ### Added - 2026-12-06
 
 - **`setUserDisabledSchema`** (`helper/schemas/user.schema.ts`): `z.object({ disabled: z.boolean() })`, el body de `PUT /api/private/user/:id/disabled`. Lo usa la API para validar el pedido de bloquear o desbloquear.

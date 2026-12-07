@@ -5,6 +5,8 @@
  * IMPORTANT: Keep in sync with helper/config/session.config.ts for frontend
  */
 
+import { SESSION_HINT_COOKIE } from '@helper/config/session.config';
+
 // Helper to parse time strings (15m, 2h, 7d, etc.)
 function parseTime(timeStr: string): number {
   const units: Record<string, number> = {
@@ -43,6 +45,10 @@ export const SESSION_CONFIG = {
   // Security Settings
   BCRYPT_ROUNDS: parseInt(process.env.BCRYPT_ROUNDS || '12'), // 12 rounds
   MAX_CONCURRENT_SESSIONS: parseInt(process.env.MAX_CONCURRENT_SESSIONS || '0'), // 0 = unlimited
+  // Hash del refresh token guardado en `sessions` (ver api/helper/refresh-token-hash.ts).
+  // 'bcrypt' solo mientras quede alguna instancia con una API anterior a SHA-256.
+  REFRESH_TOKEN_HASH: (process.env.REFRESH_TOKEN_HASH === 'bcrypt' ? 'bcrypt' : 'sha256') as
+    'sha256' | 'bcrypt',
 
   // Cookie Settings
   COOKIE_DOMAIN: process.env.COOKIE_DOMAIN || undefined,
@@ -53,6 +59,10 @@ export const SESSION_CONFIG = {
   // Token Names
   ACCESS_TOKEN_COOKIE_NAME: 'access_token',
   REFRESH_TOKEN_COOKIE_NAME: 'refresh_token',
+  // Cookie de pista legible desde JS (ver SESSION_HINT_COOKIE en @helper)
+  HINT_COOKIE_NAME: SESSION_HINT_COOKIE,
+  ACCESS_TOKEN_MAX_AGE_MS: 15 * 60 * 1000,
+  REFRESH_TOKEN_MAX_AGE_MS: 30 * 24 * 60 * 60 * 1000,
 };
 
 // Validation

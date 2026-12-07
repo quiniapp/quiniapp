@@ -161,13 +161,27 @@ export class PollaAuthRepository {
     throwIfPollaError(error);
   }
 
-  async bumpTokenVersion(sessionId: string, tokenVersion: number): Promise<void> {
-    const { error } = await supabase
+  /**
+   * Refresh en un solo UPDATE: nueva versión del token y extensión de la sesión,
+   * solo si la versión guardada sigue siendo `currentVersion` y la sesión sigue
+   * activa. Devuelve false si otro refresh con el mismo token ganó la carrera.
+   */
+  async rotateSession(sessionId: string, currentVersion: number): Promise<boolean> {
+    const now = Date.now();
+    const { data, error } = await supabase
       .from('polla_sessions')
-      .update({ token_version: tokenVersion })
-      .eq('polla_session_id', sessionId);
+      .update({
+        token_version: currentVersion + 1,
+        last_activity_at: new Date(now).toISOString(),
+        expires_at: new Date(now + POLLA_SESSION_CONFIG.INACTIVITY_TIMEOUT_MS).toISOString(),
+      })
+      .eq('polla_session_id', sessionId)
+      .eq('token_version', currentVersion)
+      .eq('is_active', true)
+      .select('polla_session_id');
 
     throwIfPollaError(error);
+    return (data?.length ?? 0) > 0;
   }
 
   // ----------------------------------------------------- login / password

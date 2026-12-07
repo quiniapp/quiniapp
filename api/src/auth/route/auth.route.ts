@@ -19,6 +19,35 @@ const COOKIE_OPTIONS = {
   domain: SESSION_CONFIG.COOKIE_DOMAIN,
 };
 
+// La pista sí se lee desde JS: no lleva el token, solo hasta cuándo vale el
+// access token (epoch en ms). Dura lo mismo que el refresh token.
+const HINT_COOKIE_OPTIONS = { ...COOKIE_OPTIONS, httpOnly: false };
+
+const setSessionCookies = (
+  res: Response,
+  tokens: { access_token: string; refresh_token: string }
+) => {
+  res.cookie(SESSION_CONFIG.ACCESS_TOKEN_COOKIE_NAME, tokens.access_token, {
+    ...COOKIE_OPTIONS,
+    maxAge: SESSION_CONFIG.ACCESS_TOKEN_MAX_AGE_MS,
+  });
+  res.cookie(SESSION_CONFIG.REFRESH_TOKEN_COOKIE_NAME, tokens.refresh_token, {
+    ...COOKIE_OPTIONS,
+    maxAge: SESSION_CONFIG.REFRESH_TOKEN_MAX_AGE_MS,
+  });
+  res.cookie(
+    SESSION_CONFIG.HINT_COOKIE_NAME,
+    String(Date.now() + SESSION_CONFIG.ACCESS_TOKEN_MAX_AGE_MS),
+    { ...HINT_COOKIE_OPTIONS, maxAge: SESSION_CONFIG.REFRESH_TOKEN_MAX_AGE_MS }
+  );
+};
+
+const clearSessionCookies = (res: Response) => {
+  res.clearCookie(SESSION_CONFIG.ACCESS_TOKEN_COOKIE_NAME, COOKIE_OPTIONS);
+  res.clearCookie(SESSION_CONFIG.REFRESH_TOKEN_COOKIE_NAME, COOKIE_OPTIONS);
+  res.clearCookie(SESSION_CONFIG.HINT_COOKIE_NAME, HINT_COOKIE_OPTIONS);
+};
+
 export class AuthRouter {
   public publicRouter: Router;
   public privateRouter: Router;
@@ -67,17 +96,8 @@ export class AuthRouter {
       userAgent
     );
 
-    // Set access token cookie (15 minutes)
-    res.cookie(SESSION_CONFIG.ACCESS_TOKEN_COOKIE_NAME, loginResponse.access_token, {
-      ...COOKIE_OPTIONS,
-      maxAge: 15 * 60 * 1000, // 15 minutes
-    });
-
-    // Set refresh token cookie (30 days)
-    res.cookie(SESSION_CONFIG.REFRESH_TOKEN_COOKIE_NAME, loginResponse.refresh_token, {
-      ...COOKIE_OPTIONS,
-      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
-    });
+    // Access (15 min), refresh (30 días) y pista
+    setSessionCookies(res, loginResponse);
 
     // Incluye organization_id para que el frontend no necesite llamar a /validate post-login
     const response: APIResponse<IUserEntityFront & { organization_id: string }> = {
@@ -108,20 +128,17 @@ export class AuthRouter {
 
     const refreshResponse = await this.controller.refreshToken(refreshToken, ipAddress, userAgent);
 
-    // Set new cookies
-    res.cookie(SESSION_CONFIG.ACCESS_TOKEN_COOKIE_NAME, refreshResponse.access_token, {
-      ...COOKIE_OPTIONS,
-      maxAge: 15 * 60 * 1000, // 15 minutes
-    });
+    setSessionCookies(res, refreshResponse);
 
-    res.cookie(SESSION_CONFIG.REFRESH_TOKEN_COOKIE_NAME, refreshResponse.refresh_token, {
-      ...COOKIE_OPTIONS,
-      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
-    });
-
-    const response: APIResponse<boolean> = {
+    // `success` se mantiene para clientes viejos. `user` (con organization_id,
+    // igual que /validate) le ahorra a la web la llamada a /validate después del refresh.
+    const response: APIResponse<boolean | (IUserEntityFront & { organization_id: string })> = {
       data: {
         success: true,
+        user: {
+          ...refreshResponse.user,
+          organization_id: refreshResponse.organization_id,
+        },
       },
     };
 
@@ -137,9 +154,7 @@ export class AuthRouter {
 
     await this.controller.logoutSession(session_id, user.user_id!, false);
 
-    // Also clear new session cookies if they exist (Phase 2+)
-    res.clearCookie(SESSION_CONFIG.ACCESS_TOKEN_COOKIE_NAME, COOKIE_OPTIONS);
-    res.clearCookie(SESSION_CONFIG.REFRESH_TOKEN_COOKIE_NAME, COOKIE_OPTIONS);
+    clearSessionCookies(res);
 
     const response: APIResponse<boolean> = {
       data: { data: true },
@@ -158,8 +173,7 @@ export class AuthRouter {
 
     await this.controller.logoutSession(session_id, user.user_id!, true); // logoutAll = true
 
-    res.clearCookie(SESSION_CONFIG.ACCESS_TOKEN_COOKIE_NAME, COOKIE_OPTIONS);
-    res.clearCookie(SESSION_CONFIG.REFRESH_TOKEN_COOKIE_NAME, COOKIE_OPTIONS);
+    clearSessionCookies(res);
 
     const response: APIResponse<boolean> = {
       data: {

@@ -3,12 +3,18 @@ import { AuthRepository } from '../repository/auth.repository';
 import { IAuthLogin } from '@helper/types/auth.type';
 import { parseUser } from 'api/src/user/helper/parseUser';
 import { UnauthorizedError, ForbiddenError } from '@helper/errors';
-import { hashPassword, comparePassword } from 'api/helper/password';
+import { comparePassword } from 'api/helper/password';
 import { SessionRepository } from 'api/src/session/repository/session.repository';
 import { AuditRepository } from 'api/src/session/repository/audit.repository';
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from 'api/helper/JWT';
 import { SESSION_CONFIG } from 'api/src/config/session.config';
 import { sessionCache } from 'api/src/session/cache/session.cache';
+import { userCache } from 'api/src/session/cache/user.cache';
+import {
+  hashRefreshToken,
+  pendingRefreshTokenHash,
+  verifyRefreshTokenHash,
+} from 'api/helper/refresh-token-hash';
 import { activityCache } from 'api/src/session/cache/session-activity.cache';
 import { sseManager } from 'api/src/session/sse/session-sse.manager';
 import { expireCachedSessions } from 'api/src/session/helper/expire-cached-sessions';
@@ -28,6 +34,9 @@ export interface ILoginResponse {
 export interface IRefreshResponse {
   access_token: string;
   refresh_token: string;
+  /** El usuario de la sesión: la web lo usa en lugar de llamar a /validate. */
+  user: IUserEntityFront;
+  organization_id: string;
 }
 
 export class AuthController {
@@ -108,16 +117,15 @@ export class AuthController {
       throw new UnauthorizedError('Usuario o contraseña incorrectos');
     }
 
-    // 5. Create session atomically — enforces concurrent session limit inside one DB transaction
+    // 5. Create session atomically — enforces concurrent session limit inside one DB transaction.
+    // El token final lleva el session_id, así que la sesión nace con un placeholder único.
     const expiresAt = new Date(Date.now() + SESSION_CONFIG.INACTIVITY_TIMEOUT);
-    const tempRefreshToken = signRefreshToken(userData.user_id, 'temp', 1);
-    const refreshTokenHash = await hashPassword(tempRefreshToken);
 
     const session = await this.sessionRepository.createWithLimit(
       {
         user_id: userData.user_id,
         organization_id: userData.organization_id,
-        refresh_token_hash: refreshTokenHash,
+        refresh_token_hash: pendingRefreshTokenHash(),
         ip_address: ipAddress,
         user_agent: userAgent,
       },
@@ -141,7 +149,7 @@ export class AuthController {
     );
 
     // Update session with correct refresh token hash
-    const finalRefreshTokenHash = await hashPassword(refreshToken);
+    const finalRefreshTokenHash = await hashRefreshToken(refreshToken);
     await this.sessionRepository.rotateRefreshToken(
       session.session_id,
       finalRefreshTokenHash,
@@ -179,37 +187,52 @@ export class AuthController {
 
   /**
    * Refresh access token using refresh token (NEW - Phase 2)
+   *
+   * Camino rápido: sesión y usuario se leen en paralelo (el usuario sale del
+   * cache del middleware), el hash del token es SHA-256 y la rotación con la
+   * extensión de la sesión es un solo UPDATE condicional por versión. La
+   * auditoría no se espera.
    */
   refreshToken = async (
     refreshToken: string,
     ipAddress?: string,
     userAgent?: string
   ): Promise<IRefreshResponse> => {
+    const audit = (entry: Parameters<AuditRepository['log']>[0]) =>
+      this.logAudit({ ...entry, ip_address: ipAddress, user_agent: userAgent });
+
     // 1. Verify refresh token JWT
     let decoded: ReturnType<typeof verifyRefreshToken>;
     try {
       decoded = verifyRefreshToken(refreshToken);
     } catch {
-      await this.auditRepository.log({
+      audit({
         event_type: 'refresh_token_invalid',
         success: false,
         error_message: 'Invalid JWT',
-        ip_address: ipAddress,
-        user_agent: userAgent,
       });
       throw new UnauthorizedError('Token de actualización inválido');
     }
 
-    // 2. Get session from database
-    const session = await this.sessionRepository.getById(decoded.session_id);
-    if (!session || !session.is_active) {
-      await this.auditRepository.log({
+    // 2. Sesión y usuario a la vez. El usuario se toma del JWT (firmado por
+    // nosotros) y abajo se comprueba que sea el dueño de la sesión. Los errores
+    // del usuario se evalúan después de los de la sesión, en el mismo orden que antes.
+    const [session, userResult] = await Promise.all([
+      this.sessionRepository.getById(decoded.session_id),
+      userCache
+        .get(decoded.user_id, (userId) => this.repository.getSessionUser(userId))
+        .then(
+          (user) => ({ ok: true as const, user }),
+          (error: unknown) => ({ ok: false as const, error })
+        ),
+    ]);
+
+    if (!session || !session.is_active || session.user_id !== decoded.user_id) {
+      audit({
         session_id: decoded.session_id,
         event_type: 'refresh_token_invalid',
         success: false,
         error_message: 'Session not found or inactive',
-        ip_address: ipAddress,
-        user_agent: userAgent,
       });
       throw new UnauthorizedError('Sesión inválida o expirada');
     }
@@ -217,50 +240,45 @@ export class AuthController {
     // 3. Check if session expired
     if (new Date() > session.expires_at) {
       await this.sessionRepository.revoke(session.session_id, 'expired');
-      await this.auditRepository.log({
+      audit({
         user_id: session.user_id,
         session_id: session.session_id,
         event_type: 'session_expired',
         success: false,
         error_message: 'Session expired',
-        ip_address: ipAddress,
-        user_agent: userAgent,
       });
       throw new UnauthorizedError('Sesión expirada');
     }
 
-    // 3.5. Check token version before expensive bcrypt comparison.
+    // 3.5. Check token version before comparing the hash.
     // If version doesn't match, a concurrent refresh already rotated this session.
     // This is not an attack — the winning refresh already set the new cookie on the client.
     if (decoded.token_version !== session.refresh_token_version) {
-      await this.auditRepository.log({
+      audit({
         user_id: session.user_id,
         session_id: session.session_id,
         event_type: 'refresh_token_stale_version',
         success: false,
         error_message: `Stale version: JWT has ${decoded.token_version}, DB has ${session.refresh_token_version}`,
-        ip_address: ipAddress,
-        user_agent: userAgent,
       });
       throw new UnauthorizedError('Sesión actualizada concurrentemente. Reintente.');
     }
 
-    // 4. Verify refresh token hash (detect token reuse)
-    const isValidToken = await comparePassword(refreshToken, session.refresh_token_hash);
+    // 4. Verify refresh token hash (detect token reuse). Las sesiones de antes
+    // del cambio tienen bcrypt: se compara una vez y la rotación lo pasa a SHA-256.
+    const isValidToken = await verifyRefreshTokenHash(refreshToken, session.refresh_token_hash);
 
     if (!isValidToken) {
       // CRITICAL: Token reuse detected - revoke ALL user sessions
       await this.sessionRepository.revokeAllUserSessions(session.user_id, 'token_reuse_detected');
 
-      await this.auditRepository.log({
+      audit({
         user_id: session.user_id,
         session_id: session.session_id,
         organization_id: session.organization_id,
         event_type: 'token_reuse_detected',
         success: false,
         error_message: 'Refresh token reuse detected - all sessions revoked',
-        ip_address: ipAddress,
-        user_agent: userAgent,
       });
 
       throw new UnauthorizedError(
@@ -268,8 +286,9 @@ export class AuthController {
       );
     }
 
-    // 5. Get user data
-    const userData = await this.repository.getUserById(session.user_id);
+    // 5. User data (leído arriba, en paralelo con la sesión)
+    if (!userResult.ok) throw userResult.error;
+    const userData = userResult.user;
 
     // 5.5. Usuario bloqueado: se corta la sesión
     if (userData.disabled) {
@@ -293,33 +312,50 @@ export class AuthController {
       session.refresh_token_version + 1
     );
 
-    // 7. Update session: rotate token + update activity in parallel
-    const newRefreshTokenHash = await hashPassword(newRefreshToken);
-    await Promise.all([
-      this.sessionRepository.rotateRefreshToken(
-        session.session_id,
-        newRefreshTokenHash,
-        session.refresh_token_version + 1
-      ),
-      this.sessionRepository.updateActivity(session.session_id, session.created_at),
-    ]);
+    // 7. Rotación + actividad en un UPDATE, solo si nadie rotó antes. Si dos
+    // refresh con el mismo token llegan juntos, gana uno y el otro recibe el
+    // mismo 401 que una versión vieja (el cliente ya tiene la cookie nueva).
+    const rotated = await this.sessionRepository.rotateRefreshTokenIfCurrent(
+      session.session_id,
+      session.refresh_token_version,
+      await hashRefreshToken(newRefreshToken),
+      session.created_at
+    );
+
+    if (!rotated) {
+      audit({
+        user_id: session.user_id,
+        session_id: session.session_id,
+        event_type: 'refresh_token_stale_version',
+        success: false,
+        error_message: 'Lost concurrent rotation',
+      });
+      throw new UnauthorizedError('Sesión actualizada concurrentemente. Reintente.');
+    }
 
     // 9. Log successful refresh
-    await this.auditRepository.log({
+    audit({
       user_id: session.user_id,
       session_id: session.session_id,
       organization_id: session.organization_id,
       event_type: 'refresh_token_used',
       success: true,
-      ip_address: ipAddress,
-      user_agent: userAgent,
     });
 
     return {
       access_token: newAccessToken,
       refresh_token: newRefreshToken,
+      user: parseUser(userData),
+      organization_id: session.organization_id,
     };
   };
+
+  /** Auditoría sin esperar: `AuditRepository.log` ya no lanza, pero por las dudas. */
+  private logAudit(entry: Parameters<AuditRepository['log']>[0]) {
+    this.auditRepository.log(entry).catch((error: unknown) => {
+      console.error('[AuthController] audit log failed:', error);
+    });
+  }
 
   /**
    * Logout (revoke session)
