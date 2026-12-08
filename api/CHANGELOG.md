@@ -4,9 +4,36 @@ All notable changes to the API workspace are documented in this file.
 
 ## [Unreleased]
 
+> **Despliegue (refresh con SHA-256, fase 1b):** sin migración. Las sesiones nuevas y las que rotan quedan con `sha256:` en `sessions.refresh_token_hash`, y una API anterior a este cambio solo sabe comparar bcrypt: si recibe el refresh de una de esas sesiones lo toma como reuso y **revoca todas las sesiones del usuario**. Por eso: 1) desplegar Railway y Render (backup, al que hoy el proxy manda también los POST cuando Railway tarda) con esta versión al mismo tiempo; si Render no puede actualizarse, poner `REFRESH_TOKEN_HASH=bcrypt` en Railway hasta que pueda (la API nueva lee los dos formatos). 2) Volver a una versión anterior desloguea a quien haya hecho refresh desde el deploy; para volver atrás sin eso, primero `REFRESH_TOKEN_HASH=bcrypt` y esperar 4 horas (el máximo de inactividad: para entonces toda sesión viva ya rotó a bcrypt o venció).
+
 > **Orden de despliegue (cobros de grupo + selector de ediciones):** 1) `db push` de la migración `*_polla_group_edition_movements.sql` en develop/prod, 2) desplegar la API en Railway y en Render (backup), 3) recién después la web en Vercel. Por qué: la migración borra la `polla_liquidate_group_edition` de 7 argumentos y la API nueva lee `collections`/`payments`; una API vieja (zod no estricto) descartaría en silencio el `collection`/`payment` que manda la web nueva.
 
 > **Despliegue (bloqueo de usuarios):** sin migración. Desplegar la API antes que la web: el botón Bloquear llama a una ruta nueva (`PUT /user/:id/disabled`) y una API vieja responde 404. La API nueva tiene que llegar a todas las instancias (Railway y Render), porque solo el middleware nuevo revisa `disabled`.
+
+### Changed - 2026-12-07 (refresh y login más rápidos, fase 1b del plan de rendimiento)
+
+Revisión pendiente antes de mergear: toca el manejo del refresh token.
+
+- **Hash del refresh token con SHA-256** (`helper/refresh-token-hash.ts`, nuevo; `src/auth/controller/auth.controller.ts`): `hashRefreshToken` guarda `sha256:<hex>` y `verifyRefreshTokenHash` compara en tiempo constante (`timingSafeEqual`). El refresh token es un JWT firmado (entropía alta, no se adivina), así que no necesita un hash lento: bcrypt costo 12 tardaba ~250 ms y el refresh hacía dos (comparar y volver a hashear), el login otros dos. Las sesiones con bcrypt (`$2…`) se verifican una vez con bcrypt y la rotación las pasa a SHA-256.
+  - De paso se corrige un problema: bcrypt solo mira los primeros 72 bytes, y el refresh token mide bastante más. La comparación bcrypt casi no distinguía tokens del mismo usuario; SHA-256 compara el token entero. Hay un test que lo documenta.
+  - `REFRESH_TOKEN_HASH=bcrypt` (`src/config/session.config.ts`) vuelve a escribir bcrypt; ver la nota de despliegue.
+- **Login**: la sesión nace con un placeholder único `pending:<uuid>` en vez del bcrypt de un token provisorio (`pendingRefreshTokenHash`). La columna es `UNIQUE`: un hash sin sal del token provisorio de antes (mismo usuario, mismo segundo) habría chocado. El placeholder nunca verifica.
+- **`AuthController.refreshToken`**:
+  - Sesión y usuario se leen en paralelo; el usuario viene del cache del middleware (`userCache`) y se comprueba que sea el dueño de la sesión (`session.user_id === decoded.user_id`).
+  - Rotación y extensión de la sesión en un solo UPDATE condicional por versión (`SessionRepository.rotateRefreshTokenIfCurrent`, `.eq('refresh_token_version', v).eq('is_active', true).select('session_id')`). Antes eran dos UPDATE sin condición: dos refresh con el mismo token pasaban los dos y el segundo pisaba el hash del primero. Ahora el que pierde recibe el mismo 401 que una versión vieja y la sesión sigue.
+  - La auditoría no se espera. Los chequeos y su orden no cambian (sesión, vencimiento, versión, hash, bloqueo).
+  - La respuesta de `POST /api/auth/refresh` suma `user` (con `organization_id`, como `/validate`) además de `success`. Es aditivo: la web lo va a usar en la fase 3 para no llamar a `/validate` después del refresh.
+  - En local, contra la base: refresh en 20 ms; una sesión vieja con bcrypt, 218 ms la primera vez.
+- **Cookie de pista** (`src/auth/route/auth.route.ts`): `qa_hint` en login y refresh, legible desde JS (sin `HttpOnly`), con el vencimiento del access token (epoch en ms) y la duración del refresh token. Se borra en logout y logout-all. No lleva ningún token. La va a leer el arranque de la web (fase 3). Las cookies de sesión se arman en `setSessionCookies` y `clearSessionCookies`.
+- **Polla** (`src/polla/auth/controller/polla-auth.controller.ts`, `src/polla/auth/repository/polla-auth.repository.ts`, `src/polla/auth/route/polla-auth.route.ts`):
+  - El refresh lee sesión y usuario en paralelo, comprueba el dueño de la sesión, y hace versión nueva y extensión en un UPDATE condicional (`rotateSession`; se borra `bumpTokenVersion`). Antes eran 4 viajes en serie.
+  - Login: sesión nueva y reseteo de intentos fallidos en paralelo.
+  - Cookie `polla_hint`, igual que `qa_hint`.
+  - Sin cambios en un caso que ya existía: dos pestañas que hacen refresh casi a la vez. Si la segunda lee la sesión después de que la primera rotó, la toma como reuso y revoca la sesión. Solo el caso de lectura simultánea queda resuelto por el UPDATE condicional.
+- Tests con `node:test`:
+  - `helper/refresh-token-hash.test.ts`: formatos, bcrypt viejo, placeholder, 72 bytes.
+  - `src/auth/controller/auth.controller.refresh.test.ts`: camino feliz, migración bcrypt→SHA-256, dos refresh a la vez, versión vieja, reuso, placeholder, bloqueado, JWT de otro usuario, vencida.
+  - `src/polla/auth/controller/polla-auth.controller.refresh.test.ts`.
 
 ### Changed - 2026-12-07 (auth sin viajes extra a la base, fase 1a del plan de rendimiento)
 

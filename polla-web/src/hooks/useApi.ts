@@ -1,11 +1,14 @@
 import { useCallback } from 'react';
 import {
+  infiniteQueryOptions,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
   keepPreviousData,
   InfiniteData,
+  QueryKey,
   UseMutationOptions,
   UseQueryOptions,
 } from '@tanstack/react-query';
@@ -28,20 +31,57 @@ export const cleanParams = (params: QueryParams): Record<string, string | number
   return out;
 };
 
+/**
+ * Clave y fetch de una consulta. Los usan los hooks y la precarga del arranque
+ * (`lib/startAuthBoot.ts`): si la clave cambia en un lado, cambia en los dos.
+ */
+export const apiQueryOptions = <T>(
+  key: unknown[],
+  url: string,
+  params: QueryParams = {},
+  staleTime?: number
+) => {
+  const clean = cleanParams(params);
+  // `QueryKey` (readonly): el tipo de clave que esperan las opciones de useQuery
+  const queryKey: QueryKey = [...key, clean];
+  return queryOptions({
+    queryKey,
+    queryFn: () => apiClient.get<T>(url, { params: clean }),
+    // Solo si viene: `staleTime: undefined` pisa el default del QueryClient (60 s)
+    // y la consulta se vuelve a pedir en cada montaje.
+    ...(staleTime !== undefined && { staleTime }),
+  });
+};
+
 export const useApiQuery = <T>(
   key: unknown[],
   url: string,
   params: QueryParams = {},
   options?: Partial<UseQueryOptions<T>>
-) => {
-  const clean = cleanParams(params);
-
-  return useQuery<T>({
-    queryKey: [...key, clean],
-    queryFn: () => apiClient.get<T>(url, { params: clean }),
+) =>
+  useQuery<T>({
+    ...apiQueryOptions<T>(key, url, params),
     // Las listas filtradas no parpadean al cambiar de filtro.
     placeholderData: keepPreviousData,
     ...options,
+  });
+
+/** Igual que `apiQueryOptions`, para listados paginados por número de página. */
+export const apiInfiniteQueryOptions = <T>(
+  key: unknown[],
+  url: string,
+  params: QueryParams = {},
+  limit = 50
+) => {
+  const clean = cleanParams(params);
+  const queryKey: QueryKey = [...key, 'infinite', clean, limit];
+  return infiniteQueryOptions({
+    queryKey,
+    queryFn: ({ pageParam }) =>
+      apiClient.get<PollaPage<T>>(url, { params: { ...clean, limit, page: pageParam } }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) =>
+      lastPage.pagination.hasMore ? lastPage.pagination.currentPage + 1 : undefined,
   });
 };
 
@@ -59,21 +99,12 @@ export const useApiInfiniteQuery = <T>(
    * que llega la nueva (buscadores que se refinan mientras se escribe).
    */
   options?: { enabled?: boolean; limit?: number; keepPrevious?: boolean }
-) => {
-  const clean = cleanParams(params);
-  const limit = options?.limit ?? 50;
-
-  return useInfiniteQuery({
-    queryKey: [...key, 'infinite', clean, limit],
-    queryFn: ({ pageParam }) =>
-      apiClient.get<PollaPage<T>>(url, { params: { ...clean, limit, page: pageParam } }),
-    initialPageParam: 1,
-    getNextPageParam: (lastPage) =>
-      lastPage.pagination.hasMore ? lastPage.pagination.currentPage + 1 : undefined,
+) =>
+  useInfiniteQuery({
+    ...apiInfiniteQueryOptions<T>(key, url, params, options?.limit),
     enabled: options?.enabled ?? true,
     placeholderData: options?.keepPrevious ? keepPreviousData : undefined,
   });
-};
 
 /** Query key de un feed por keyset: la comparten el hook y su "Actualizar". */
 const cursorQueryKey = (key: unknown[], params: QueryParams, limit: number) => [

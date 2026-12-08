@@ -1,5 +1,13 @@
 import { APIResponse, ErrorResponse } from '@helper/response/api_response.response';
-import { dispatchAuthExpired } from './authEvents';
+import { classifyStatus, SessionOutcome, SessionUser, sessionUserFrom } from './authBoot';
+import { dispatchAuthExpired, dispatchAuthSession } from './authEvents';
+import {
+  calibrateClockSkew,
+  clearHint,
+  hintRenewedSince,
+  readHint,
+  REFRESH_LOCK,
+} from './sessionHint';
 
 export class ApiError extends Error {
   public readonly statusCode: number;
@@ -20,64 +28,176 @@ export interface RequestConfig extends RequestInit {
   _skipRefreshRetry?: boolean; // Internal flag to prevent infinite refresh loops
 }
 
-type PendingRequest = {
-  resolve: (value: unknown) => void;
-  reject: (error: unknown) => void;
-};
+/** Resultado de renovar la sesión. `user` viene cuando el refresh lo hizo esta pestaña. */
+export interface RefreshResult {
+  outcome: SessionOutcome;
+  user?: SessionUser;
+}
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const REFRESH_URL = '/api/auth/refresh';
+
+/** Un GET colgado corta acá en lugar de dejar la pantalla esperando. */
+export const GET_TIMEOUT_MS = 15_000;
+const REFRESH_TIMEOUT_MS = 10_000;
+
+const BASE_HEADERS = {
+  'Content-Type': 'application/json',
+  'X-Requested-With': 'XMLHttpRequest',
+};
+
+/**
+ * Señal que aborta a los `ms` o cuando aborta la del que llama. `timedOut`
+ * distingue el corte por tiempo de una cancelación (TanStack Query, desmontes).
+ */
+function withTimeout(ms: number, outer?: AbortSignal | null) {
+  const controller = new AbortController();
+  const state = { timedOut: false };
+  const timer = setTimeout(() => {
+    state.timedOut = true;
+    controller.abort();
+  }, ms);
+  const onOuterAbort = () => controller.abort(outer?.reason);
+  if (outer?.aborted) controller.abort(outer.reason);
+  else outer?.addEventListener('abort', onOuterAbort, { once: true });
+  return {
+    signal: controller.signal,
+    state,
+    done: () => {
+      clearTimeout(timer);
+      outer?.removeEventListener('abort', onOuterAbort);
+    },
+  };
+}
+
+const timeoutError = () =>
+  new ApiError(0, {
+    code: 'TIMEOUT',
+    message: 'El servidor tardó demasiado en responder. Reintentá.',
+  });
+
+const networkError = () =>
+  new ApiError(0, {
+    code: 'NETWORK_ERROR',
+    message: 'No se pudo conectar con el servidor. Verifique su conexión.',
+  });
 
 class ApiClient {
-  private baseURL: string;
-  private isRefreshing = false;
-  private refreshQueue: PendingRequest[] = [];
-  constructor(baseURL: string = '') {
-    this.baseURL = baseURL;
-  }
+  /** Refresh en curso en esta pestaña: todos los 401 esperan el mismo. */
+  private refreshInFlight: Promise<RefreshResult> | null = null;
+  /** Refresh del arranque (index.html): los requests esperan a que termine. */
+  private bootGate: Promise<unknown> | null = null;
 
   private getXsrfToken(): string {
     const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
     return match ? decodeURIComponent(match[1]) : '';
   }
 
+  private csrfHeader(method: string): Record<string, string> {
+    return SAFE_METHODS.has(method) ? {} : { 'X-XSRF-TOKEN': this.getXsrfToken() };
+  }
+
   /**
-   * Refresh the access token using the refresh token cookie
+   * Los requests esperan esta promesa antes de salir. La usa el arranque cuando
+   * hace refresh: si no, cada query de la primera pantalla recibiría 401 con el
+   * token vencido y pediría su propio refresh.
    */
-  private async refreshAccessToken(): Promise<boolean> {
+  setBootGate(promise: Promise<unknown>): void {
+    const gate: Promise<unknown> = promise
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.bootGate === gate) this.bootGate = null;
+      });
+    this.bootGate = gate;
+  }
+
+  private async waitForBoot(): Promise<void> {
+    if (this.bootGate) await this.bootGate;
+  }
+
+  /**
+   * Renueva el access token. Un solo refresh a la vez por pestaña (single-flight)
+   * y entre pestañas (Web Lock): con dos pestañas haciendo refresh a la vez, la
+   * que pierde presentaría un token ya rotado y la API lo tomaría como reuso. La
+   * pestaña que espera el lock ve la pista renovada y no repite el refresh.
+   *
+   * `sentWith`: la pista con la que salió el request que recibió 401. Si desde
+   * entonces cambió y quedó vigente, un refresh ya terminó (un 401 tardío de un
+   * request viejo): se repite el request sin pedir otro.
+   */
+  refreshSession(sentWith?: number): Promise<RefreshResult> {
+    if (sentWith !== undefined && hintRenewedSince(sentWith)) {
+      return Promise.resolve({ outcome: 'ok' });
+    }
+    if (!this.refreshInFlight) {
+      this.refreshInFlight = this.runRefresh(sentWith ?? readHint()).finally(() => {
+        this.refreshInFlight = null;
+      });
+    }
+    return this.refreshInFlight;
+  }
+
+  private async runRefresh(before: number): Promise<RefreshResult> {
+    // El refresh del arranque (index.html) corre fuera de este cliente: se lo
+    // espera. Sin Web Locks (iOS 15.0–15.3) es lo único que evita mandar un
+    // segundo refresh con la misma cookie, que la API tomaría como reuso.
+    await this.waitForBoot();
+    const attempt = async (): Promise<RefreshResult> => {
+      if (hintRenewedSince(before)) return { outcome: 'ok' };
+      const result = await this.postRefresh();
+      // Sin Web Locks, otro refresh pudo ganar la carrera: sus cookies sirven.
+      if (result.outcome === 'denied' && hintRenewedSince(before)) return { outcome: 'ok' };
+      return result;
+    };
+
+    const result =
+      typeof navigator !== 'undefined' && navigator.locks?.request
+        ? await navigator.locks.request(REFRESH_LOCK, attempt)
+        : await attempt();
+
+    if (result.outcome === 'ok') {
+      calibrateClockSkew(before);
+      if (result.user) dispatchAuthSession(result.user);
+    } else if (result.outcome === 'denied') {
+      clearHint();
+    }
+    return result;
+  }
+
+  private async postRefresh(): Promise<RefreshResult> {
+    const timeout = withTimeout(REFRESH_TIMEOUT_MS);
     try {
-      const response = await fetch('/api/auth/refresh', {
+      const response = await fetch(REFRESH_URL, {
         method: 'POST',
         credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-          'X-XSRF-TOKEN': this.getXsrfToken(),
-        },
+        headers: { ...BASE_HEADERS, ...this.csrfHeader('POST') },
+        signal: timeout.signal,
       });
-
-      if (response.status === 429) return true; // rate limited — session likely valid, let validate() handle expiry
-      if (!response.ok) {
-        return false;
-      }
-
-      return true;
+      const outcome = classifyStatus(response.status);
+      if (outcome !== 'ok') return { outcome };
+      const body = await response.json().catch(() => null);
+      return { outcome, user: sessionUserFrom(body) ?? undefined };
     } catch {
-      return false;
+      return { outcome: 'unavailable' };
+    } finally {
+      timeout.done();
     }
   }
 
   /**
-   * Process all pending requests after token refresh
+   * Error para el request que no pudo renovar la sesión. Solo un rechazo del
+   * servidor desloguea; si el servidor no respondió, el request falla y la sesión
+   * sigue (TanStack Query reintenta).
    */
-  private processPendingRequests(error: unknown | null): void {
-    this.refreshQueue.forEach((pending) => {
-      if (error) {
-        pending.reject(error);
-      } else {
-        pending.resolve(null);
-      }
+  private refreshFailure(outcome: SessionOutcome): ApiError {
+    if (outcome === 'denied') {
+      dispatchAuthExpired();
+      return new ApiError(401, { code: 'REFRESH_FAILED', message: 'Sesión expirada.' });
+    }
+    return new ApiError(503, {
+      code: 'SESSION_UNAVAILABLE',
+      message: 'No se pudo renovar la sesión. Reintentá en unos segundos.',
     });
-    this.refreshQueue = [];
   }
 
   private buildURL(endpoint: string, params?: Record<string, any>): string {
@@ -95,193 +215,126 @@ class ApiClient {
   }
 
   private async request<T>(endpoint: string, config: RequestConfig = {}): Promise<T> {
-    const { params, _skipRefreshRetry, ...fetchConfig } = config;
+    const { params, _skipRefreshRetry, signal, headers, ...fetchConfig } = config;
+    await this.waitForBoot();
 
     const url = this.buildURL(endpoint, params);
     const method = ((fetchConfig.method ?? 'GET') as string).toUpperCase();
-    const csrfHeader: Record<string, string> = SAFE_METHODS.has(method)
-      ? {}
-      : { 'X-XSRF-TOKEN': this.getXsrfToken() };
+    const timeout = method === 'GET' ? withTimeout(GET_TIMEOUT_MS, signal) : null;
 
+    let response: Response;
+    let data: APIResponse<T>;
+    const hintAtSend = readHint();
     try {
-      const response = await fetch(url, {
-        credentials: 'include', // Siempre incluir cookies
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-          ...csrfHeader,
-          ...fetchConfig.headers,
-        },
-        ...fetchConfig,
-      });
+      try {
+        response = await fetch(url, {
+          credentials: 'include', // Siempre incluir cookies
+          ...fetchConfig,
+          // Los headers del que llama se suman a los base (antes los reemplazaban).
+          headers: {
+            ...BASE_HEADERS,
+            ...this.csrfHeader(method),
+            ...(headers as Record<string, string> | undefined),
+          },
+          signal: timeout?.signal ?? signal,
+        });
+      } catch (err) {
+        if (timeout?.state.timedOut) throw timeoutError();
+        if (err instanceof TypeError) throw networkError();
+        throw err; // cancelación del que llama
+      }
 
-      // Parse response body
       const contentType = response.headers.get('content-type');
-      let data: APIResponse<T>;
-
-      if (contentType?.includes('application/json')) {
-        data = await response.json();
-      } else {
+      if (!contentType?.includes('application/json')) {
         throw new ApiError(response.status, {
           code: 'INVALID_RESPONSE',
           message: `Formato de respuesta inválido: ${contentType}`,
         });
       }
-
-      // Check for error response
-      if (!response.ok || data.error) {
-        const apiError = new ApiError(
-          response.status,
-          data.error || {
-            code: 'UNKNOWN_ERROR',
-            message: `La solicitud falló con estado ${response.status}`,
-          }
-        );
-
-        // Handle 401 Unauthorized - attempt token refresh
-        if (response.status === 401 && !_skipRefreshRetry) {
-          return this.handleUnauthorized(endpoint, config);
-        }
-
-        throw apiError;
+      try {
+        data = await response.json();
+      } catch (err) {
+        if (timeout?.state.timedOut) throw timeoutError();
+        throw err;
       }
-
-      // Extract data from APIResponse wrapper
-      const responseData = data.data;
-      if (!responseData) {
-        throw new ApiError(response.status, {
-          code: 'EMPTY_RESPONSE',
-          message: 'La respuesta no contiene datos',
-        });
-      }
-
-      // Return the actual data (first value from the data object)
-      return Object.values(responseData)[0] as T;
-    } catch (err) {
-      // Handle 401 in catch block as well (for thrown ApiErrors)
-      if (err instanceof ApiError && err.statusCode === 401 && !_skipRefreshRetry) {
-        return this.handleUnauthorized(endpoint, config);
-      }
-
-      // Network errors (no response from server)
-      if (err instanceof TypeError && err.message.includes('fetch')) {
-        throw new ApiError(0, {
-          code: 'NETWORK_ERROR',
-          message: 'No se pudo conectar con el servidor. Verifique su conexión.',
-        });
-      }
-      throw err;
+    } finally {
+      timeout?.done();
     }
-  }
 
-  /**
-   * Handle 401 Unauthorized by refreshing token and retrying request
-   */
-  private async handleUnauthorized<T>(endpoint: string, config: RequestConfig): Promise<T> {
-    // If already refreshing, queue this request
-    if (this.isRefreshing) {
-      return new Promise<T>((resolve, reject) => {
-        this.refreshQueue.push({
-          resolve: () => {
-            // Retry the original request after refresh completes
-            this.request<T>(endpoint, { ...config, _skipRefreshRetry: true })
-              .then(resolve)
-              .catch(reject);
-          },
-          reject,
-        });
+    if (!response.ok || data.error) {
+      // 401: access vencido o revocado → renovar y repetir una vez.
+      if (response.status === 401 && !_skipRefreshRetry) {
+        return this.handleUnauthorized<T>(endpoint, config, hintAtSend);
+      }
+      throw new ApiError(
+        response.status,
+        data.error || {
+          code: 'UNKNOWN_ERROR',
+          message: `La solicitud falló con estado ${response.status}`,
+        }
+      );
+    }
+
+    // Extract data from APIResponse wrapper
+    const responseData = data.data;
+    if (!responseData) {
+      throw new ApiError(response.status, {
+        code: 'EMPTY_RESPONSE',
+        message: 'La respuesta no contiene datos',
       });
     }
 
-    // Start refresh process
-    this.isRefreshing = true;
-
-    try {
-      const refreshSuccess = await this.refreshAccessToken();
-
-      if (refreshSuccess) {
-        // Process queued requests
-        this.processPendingRequests(null);
-
-        // Retry the original request with new token
-        return await this.request<T>(endpoint, { ...config, _skipRefreshRetry: true });
-      } else {
-        // Refresh failed - notify AuthProvider to logout
-        dispatchAuthExpired();
-        const refreshError = new ApiError(401, {
-          code: 'REFRESH_FAILED',
-          message: 'Ususario o contraseña incorrectas.',
-        });
-        this.processPendingRequests(refreshError);
-        throw refreshError;
-      }
-    } finally {
-      this.isRefreshing = false;
-    }
+    // Return the actual data (first value from the data object)
+    return Object.values(responseData)[0] as T;
   }
 
-  /**
-   * Proactive token refresh that respects the isRefreshing mutex.
-   * Use this instead of posting to /auth/refresh directly to avoid
-   * concurrent refresh attempts that trigger token-reuse detection.
-   */
-  async safeRefresh(): Promise<void> {
-    if (this.isRefreshing) return; // refresh already in progress, skip
-    this.isRefreshing = true;
-    try {
-      const success = await this.refreshAccessToken();
-      if (success) {
-        this.processPendingRequests(null);
-      } else {
-        const error = new ApiError(401, { code: 'REFRESH_FAILED', message: 'Sesión expirada.' });
-        this.processPendingRequests(error);
-        throw error;
-      }
-    } finally {
-      this.isRefreshing = false;
+  private async handleUnauthorized<T>(
+    endpoint: string,
+    config: RequestConfig,
+    hintAtSend: number
+  ): Promise<T> {
+    const { outcome } = await this.refreshSession(hintAtSend);
+    if (outcome === 'ok') {
+      return this.request<T>(endpoint, { ...config, _skipRefreshRetry: true });
     }
+    throw this.refreshFailure(outcome);
   }
 
   async fetchRaw(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    const method = ((init?.method ?? 'GET') as string).toUpperCase();
-    const csrfHeader: Record<string, string> = SAFE_METHODS.has(method)
-      ? {}
-      : { 'X-XSRF-TOKEN': this.getXsrfToken() };
+    await this.waitForBoot();
 
+    const method = ((init?.method ?? 'GET') as string).toUpperCase();
     const merged: RequestInit = {
+      credentials: 'include',
       ...init,
       headers: {
         'X-Requested-With': 'XMLHttpRequest',
-        ...csrfHeader,
+        ...this.csrfHeader(method),
         ...(init?.headers as Record<string, string> | undefined),
       },
     };
 
-    const res = await fetch(input, { credentials: 'include', ...merged });
+    const send = async (): Promise<Response> => {
+      if (method !== 'GET') return fetch(input, merged);
+      const timeout = withTimeout(GET_TIMEOUT_MS, init?.signal);
+      try {
+        // El cuerpo se lee después: el corte por tiempo cubre hasta los headers.
+        return await fetch(input, { ...merged, signal: timeout.signal });
+      } catch (err) {
+        if (timeout.state.timedOut) throw timeoutError();
+        throw err;
+      } finally {
+        timeout.done();
+      }
+    };
+
+    const hintAtSend = readHint();
+    const res = await send();
     if (res.status !== 401) return res;
 
-    if (this.isRefreshing) {
-      await new Promise<void>((resolve, reject) => {
-        this.refreshQueue.push({ resolve: () => resolve(), reject });
-      });
-      return fetch(input, { credentials: 'include', ...merged });
-    }
-
-    this.isRefreshing = true;
-    try {
-      const success = await this.refreshAccessToken();
-      if (success) {
-        this.processPendingRequests(null);
-        return fetch(input, { credentials: 'include', ...merged });
-      } else {
-        dispatchAuthExpired();
-        const error = new Error('Sesión expirada');
-        this.processPendingRequests(error);
-        throw error;
-      }
-    } finally {
-      this.isRefreshing = false;
-    }
+    const { outcome } = await this.refreshSession(hintAtSend);
+    if (outcome === 'ok') return send();
+    throw this.refreshFailure(outcome);
   }
 
   async get<T>(endpoint: string, config?: RequestConfig): Promise<T> {

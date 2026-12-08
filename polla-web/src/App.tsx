@@ -1,31 +1,11 @@
-import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createBrowserRouter } from 'react-router-dom';
-import { Toaster, toast } from 'react-hot-toast';
-import { queryErrorMessage } from '@/lib/queryErrors';
+import { Toaster } from 'react-hot-toast';
+import { queryClient } from '@/lib/queryClient';
 import { Analytics } from '@vercel/analytics/react';
 import { RouteReporter, SpeedInsightsWithRoute } from '@/components/SpeedInsightsRoute';
 import { AuthProvider } from '@/providers/AuthProvider';
 import { RoutesContent } from '@/routes/route';
-
-const queryClient = new QueryClient({
-  // Toda consulta que falla (después del reintento) avisa con el motivo. El
-  // id evita apilar el mismo aviso cuando fallan varias a la vez. Las
-  // mutaciones avisan solas (`useApiMutation`).
-  queryCache: new QueryCache({
-    onError: (error) => {
-      const message = queryErrorMessage(error);
-      if (message) toast.error(message, { id: message });
-    },
-  }),
-  defaultOptions: {
-    queries: {
-      staleTime: 60 * 1000,
-      gcTime: 30 * 60 * 1000,
-      refetchOnWindowFocus: false,
-      retry: 1,
-    },
-  },
-});
 
 // Ruta raíz sin path: `RouteReporter` publica el route de cada navegación para
 // Speed Insights y renderiza la ruta que corresponda.
