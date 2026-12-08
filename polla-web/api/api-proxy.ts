@@ -19,6 +19,13 @@ type VercelResponse = ServerResponse & { status: (statusCode: number) => VercelR
  *  - Mutations (POST/PUT/PATCH/DELETE): fail over ONLY when the request provably never reached
  *    the primary (connection-level errors). A timeout or 5xx is NOT retried — the primary may
  *    have already processed it.
+ *
+ * Two entry points (see vercel.ts):
+ *  - /api/*: only when the build could not read the API URL. Normally /api is an external
+ *    rewrite straight to the main backend and never reaches this function.
+ *  - /api-backup/*: the client retries a read here when the main backend did not answer
+ *    (apiClient). It goes straight to the backup and only accepts GET/HEAD: a mutation that
+ *    failed on the main backend may have been processed there.
  */
 
 // How long to wait for the primary before giving up on it.
@@ -73,7 +80,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const originalUrl = req.url || '/';
   const url = new URL(originalUrl, 'http://proxy.local'); // base dummy
-  const path = url.pathname.replace(/^\/api\//, '');
+  const isBackupRoute = url.pathname.startsWith('/api-backup/');
+  const path = url.pathname.replace(/^\/api(?:-backup)?\//, '');
   const search = buildSearch(req);
   const targetPath = `/api/${path}${search}`;
 
@@ -87,6 +95,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const method = (req.method || 'GET').toUpperCase();
   const isSafe = SAFE_METHODS.has(method);
+
+  if (isBackupRoute && !isSafe) return sendMethodNotAllowed(res);
 
   // Buffer the body ONCE into a Buffer so it can be reused across primary + backup attempts.
   let body: Buffer<ArrayBuffer> | undefined;
@@ -105,6 +115,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     body,
     signal,
   });
+
+  if (isBackupRoute) {
+    const backupResp = backupBase ? await tryBackup(backupBase, targetPath, buildInit) : null;
+    if (backupResp) return sendResponse(res, backupResp);
+    return sendUnavailable(res);
+  }
 
   // Try the primary unless the circuit is open (recent connection failure).
   const circuitOpen = backupBase && Date.now() < primaryDownUntil;
@@ -201,6 +217,19 @@ function sendUnavailable(res: VercelResponse): void {
       error: {
         code: 'BACKEND_UNAVAILABLE',
         message: 'El servidor no está disponible en este momento. Reintente en unos segundos.',
+      },
+    })
+  );
+}
+
+function sendMethodNotAllowed(res: VercelResponse): void {
+  res.status(405).setHeader('Content-Type', 'application/json');
+  res.setHeader('Allow', 'GET, HEAD');
+  res.end(
+    JSON.stringify({
+      error: {
+        code: 'METHOD_NOT_ALLOWED',
+        message: 'El servidor de respaldo solo atiende lecturas.',
       },
     })
   );

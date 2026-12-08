@@ -36,6 +36,60 @@ export interface RefreshResult {
 }
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * Estados con los que el edge (Vercel o Railway) avisa que la API principal no
+ * respondió. La API no los devuelve en sus rutas (solo /health usa 503).
+ */
+const UNREACHABLE_STATUSES = new Set([502, 503, 504]);
+
+/**
+ * `/api/x?y` del mismo origen → `/api-backup/x?y`, que vercel.ts manda al
+ * backup (solo GET y HEAD). null para cualquier otra URL.
+ */
+export function backupUrl(url: string): string | null {
+  const parsed = new URL(url, window.location.origin);
+  if (parsed.origin !== window.location.origin || !parsed.pathname.startsWith('/api/')) {
+    return null;
+  }
+  parsed.pathname = `/api-backup/${parsed.pathname.slice('/api/'.length)}`;
+  return parsed.toString();
+}
+
+/** Respuesta del backup, o null si tampoco respondió. */
+async function fetchBackup(url: string, init: RequestInit): Promise<Response | null> {
+  try {
+    const response = await fetch(url, init);
+    return UNREACHABLE_STATUSES.has(response.status) ? null : response;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * fetch con un reintento por el backup para las lecturas: si la API principal
+ * no respondió (error de red o 502/503/504), el GET va una vez a /api-backup.
+ * Las mutaciones nunca: la principal pudo haberlas procesado. Si el backup
+ * tampoco responde, queda el resultado de la principal.
+ */
+async function fetchWithBackup(url: string, init: RequestInit): Promise<Response> {
+  const method = (init.method ?? 'GET').toUpperCase();
+  const backup = method === 'GET' || method === 'HEAD' ? backupUrl(url) : null;
+  if (!backup) return fetch(url, init);
+
+  let primary: Response;
+  try {
+    primary = await fetch(url, init);
+  } catch (err) {
+    // Solo errores de red: un corte por tiempo o una cancelación siguen de largo.
+    if (!(err instanceof TypeError) || init.signal?.aborted) throw err;
+    const fallback = await fetchBackup(backup, init);
+    if (fallback) return fallback;
+    throw err;
+  }
+  if (!UNREACHABLE_STATUSES.has(primary.status)) return primary;
+  return (await fetchBackup(backup, init)) ?? primary;
+}
 const REFRESH_URL = BACKEND_ROUTES.auth.refresh;
 
 /** Un GET colgado corta acá en lugar de dejar la pantalla esperando. */
@@ -228,7 +282,7 @@ class ApiClient {
     const hintAtSend = readHint();
     try {
       try {
-        response = await fetch(url, {
+        response = await fetchWithBackup(url, {
           credentials: 'include', // Siempre incluir cookies
           ...fetchConfig,
           // Los headers del que llama se suman a los base (antes los reemplazaban).
@@ -320,7 +374,10 @@ class ApiClient {
       const timeout = withTimeout(GET_TIMEOUT_MS, init?.signal);
       try {
         // El cuerpo se lee después: el corte por tiempo cubre hasta los headers.
-        return await fetch(input, { ...merged, signal: timeout.signal });
+        const init = { ...merged, signal: timeout.signal };
+        return typeof input === 'string' || input instanceof URL
+          ? await fetchWithBackup(input.toString(), init)
+          : await fetch(input, init);
       } catch (err) {
         if (timeout.state.timedOut) throw timeoutError();
         throw err;
