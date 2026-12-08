@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import tailwindcss from 'tailwindcss';
 import autoprefixer from 'autoprefixer';
+import { serviceWorker } from '../scripts/sw/vite-plugin-sw.ts';
 
 // Versión visible en la app, como en QuiniApp: la fecha del último commit.
 const commitDate = (() => {
@@ -69,6 +70,10 @@ const VENDOR_GROUPS = [
   { name: 'pdf-vendor', test: pkgs('jspdf|jspdf-autotable') },
 ].map((group) => ({ ...group, includeDependenciesRecursively: false }));
 
+// Service worker (scripts/sw/): encendido salvo que el build corra con
+// ENABLE_SW=false, que publica un sw.js que se desregistra y borra las cachés.
+const enableServiceWorker = process.env.ENABLE_SW !== 'false';
+
 export default defineConfig({
   define: {
     __COMMIT_DATE__: JSON.stringify(commitDate),
@@ -77,9 +82,21 @@ export default defineConfig({
     // no de los .env. Sin la variable, el paquete queda fuera del bundle.
     __ENABLE_SPEED_INSIGHTS__: JSON.stringify(process.env.ENABLE_SPEED_INSIGHTS === 'true'),
     __SPEED_INSIGHTS_SAMPLE_RATE__: JSON.stringify(speedInsightsSampleRate),
+    __ENABLE_SW__: JSON.stringify(enableServiceWorker),
   },
 
-  plugins: [react()],
+  plugins: [
+    react(),
+    serviceWorker({
+      enabled: enableServiceWorker,
+      exclude: [
+        // Lo del PDF se guarda en caché recién cuando se usa.
+        /^assets\/(?:pdf-vendor|jspdf\.es\.min|html2canvas|index\.es|purify\.es)-/,
+        // Íconos de instalación (hasta 176 KB): el navegador los pide al instalar.
+        /^icons\/(?!favicon-)/,
+      ],
+    }),
+  ],
 
   css: {
     postcss: {

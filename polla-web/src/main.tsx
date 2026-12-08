@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { startServiceWorker } from './lib/serviceWorker';
 import { startAuthBoot } from './lib/startAuthBoot';
 import { applyTheme, readCachedTheme } from './lib/theme';
 import { startVitalsDebug } from './lib/vitalsDebug';
@@ -32,3 +33,6 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>
 );
+
+// Service worker: se registra después del load (scripts/sw/).
+startServiceWorker();

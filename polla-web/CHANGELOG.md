@@ -4,7 +4,16 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
-### Changed - 2026-12-08 (bundles, fase 4 del plan de rendimiento)
+### Added - 2026-12-07 (service worker, fase 6 del plan de rendimiento)
+
+Las visitas repetidas (y la PWA instalada) pintan sin esperar a la red: el `index.html` y los chunks salen de la caché del service worker. Mismo SW que web (`scripts/sw/`); detalle del funcionamiento en `web/CHANGELOG.md`.
+
+- **Plugin** en `vite.config.ts`: precache de todo `dist` menos los chunks del PDF y los íconos de instalación (`icon-512` pesa 176 KB; el navegador los pide al instalar). Hoy: 76 archivos, 392 KB gzip, que bajan después del `load`.
+- **Actualización** (`lib/serviceWorker.tsx`, `main.tsx`): toast "Nueva versión disponible · Actualizar"; sin tocarlo, la versión nueva entra al cerrar la app. Chequeo al volver a la pestaña y cada 15 min.
+- **Apagado**: build con `ENABLE_SW=false`.
+- **`vercel.json`**: `/sw.js` con `Cache-Control: max-age=0, must-revalidate`.
+
+### Changed - 2026-12-07 (bundles, fase 4 del plan de rendimiento)
 
 La carga inicial (JS gzip que baja antes de pintar, medido con `scripts/check-bundle.mjs`) pasa de **199,7 KB a 147,3 KB**.
 
