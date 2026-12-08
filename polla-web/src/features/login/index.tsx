@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
-import { pollaLoginSchema } from '@helper/polla/schemas/auth.schema';
 import { useAuth } from '@/providers/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,15 +23,21 @@ export const LoginPage = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const parsed = pollaLoginSchema.safeParse({ username, password });
-    if (!parsed.success) {
-      toast.error(parsed.error.issues[0]?.message ?? 'Datos inválidos');
+    // Las mismas reglas y mensajes que `pollaLoginSchema` (la API valida con
+    // él), sin zod: importarlo sumaba ~35 KB gzip a la carga inicial.
+    const error = !username
+      ? 'El usuario es obligatorio'
+      : !password
+        ? 'La contraseña es obligatoria'
+        : null;
+    if (error) {
+      toast.error(error);
       return;
     }
 
     setSubmitting(true);
     try {
-      await login(parsed.data.username, parsed.data.password);
+      await login(username, password);
       // El inicio depende del rol (el Súper entra a Cargar jugada).
       navigate('/', { replace: true });
     } catch (error) {
