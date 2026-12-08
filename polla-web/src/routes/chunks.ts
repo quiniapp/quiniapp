@@ -1,7 +1,7 @@
 import { ROUTES } from '@/types/routes.type';
 
 /**
- * El import de cada pantalla, compartido entre `route.tsx` (React.lazy) y la
+ * El import de cada pantalla, compartido entre `lazyPages.tsx` (React.lazy) y la
  * precarga del arranque (`lib/startAuthBoot.ts`), que pide el chunk de la ruta
  * actual en paralelo con la llamada de auth.
  */

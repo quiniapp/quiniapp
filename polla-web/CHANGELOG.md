@@ -42,6 +42,7 @@ Medido en local con 700 ms de latencia por llamada (mediana de 3), en `/jugadas`
   - El chunk de la pantalla actual se pide en paralelo con la llamada de auth. `/` se resuelve al inicio del rol del snapshot.
   - Apenas la sesión responde, se piden los datos de Jugadas (ediciones del selector, quinielas, turnos) y de Cargar jugada (ediciones abiertas y activas, quinielas, turnos).
   - Los hooks de datos se cargan con import dinámico, así el bundle inicial del login no crece.
+  - Las pantallas lazy (`React.lazy` sobre los loaders de `chunks.ts`) pasan a `routes/lazyPages.tsx`: `route.tsx` ya no mezcla componentes con la tabla de rutas y desaparecen sus 15 avisos de `react-refresh/only-export-components`.
 - **Opciones de consulta compartidas** (`hooks/useApi.ts`): los hooks y la precarga usan las mismas fábricas, así la clave de cada consulta se define en un solo lugar:
   - genéricas: `apiQueryOptions`, `apiInfiniteQueryOptions`;
   - por recurso: `editionsQueryOptions`, `editionPagesQueryOptions`, `lotteriesQueryOptions`, `schedulesQueryOptions`.
