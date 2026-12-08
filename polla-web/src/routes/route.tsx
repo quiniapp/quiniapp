@@ -1,4 +1,4 @@
-import { lazy, ReactNode, Suspense } from 'react';
+import { ReactNode, Suspense } from 'react';
 import { Navigate, RouteObject } from 'react-router-dom';
 import { POLLA_PAGE_ROLES, PollaPage } from '@helper/polla/config/access.config';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -7,38 +7,22 @@ import { HomeRedirect, ProtectedRoute, RoleRoute } from '@/protected/ProtectedRo
 import { ROUTES } from '@/types/routes.type';
 import LoginPage from '@/features/login';
 import {
-  loadBets,
-  loadCatalogs,
-  loadChangePassword,
-  loadCheckTicket,
-  loadCurrentAccount,
-  loadEditions,
-  loadGroups,
-  loadMakeBet,
-  loadManageBets,
-  loadOrganizations,
-  loadPrizes,
-  loadResults,
-  loadSales,
-  loadSettings,
-  loadUsers,
-} from '@/routes/chunks';
-
-const BetsPage = lazy(loadBets);
-const MakeBetPage = lazy(loadMakeBet);
-const ManageBetsPage = lazy(loadManageBets);
-const EditionsPage = lazy(loadEditions);
-const ResultsPage = lazy(loadResults);
-const UsersPage = lazy(loadUsers);
-const CatalogsPage = lazy(loadCatalogs);
-const OrganizationsPage = lazy(loadOrganizations);
-const GroupsPage = lazy(loadGroups);
-const CheckTicketPage = lazy(loadCheckTicket);
-const CurrentAccountPage = lazy(loadCurrentAccount);
-const ChangePasswordPage = lazy(loadChangePassword);
-const SettingsPage = lazy(loadSettings);
-const SalesPage = lazy(loadSales);
-const PrizesPage = lazy(loadPrizes);
+  BetsPage,
+  CatalogsPage,
+  ChangePasswordPage,
+  CheckTicketPage,
+  CurrentAccountPage,
+  EditionsPage,
+  GroupsPage,
+  MakeBetPage,
+  ManageBetsPage,
+  OrganizationsPage,
+  PrizesPage,
+  ResultsPage,
+  SalesPage,
+  SettingsPage,
+  UsersPage,
+} from '@/routes/lazyPages';
 
 // Mientras baja el chunk de la pantalla, filas de relleno: el texto "Cargando…"
 // se medía como LCP de la página en lugar de su contenido real.
