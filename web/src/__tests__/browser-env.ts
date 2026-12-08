@@ -88,3 +88,25 @@ export function jsonResponse(status: number, body: unknown): Response {
 export function hintIn(ms: number): string {
   return `qa_hint=${Date.now() + ms}`;
 }
+
+/**
+ * Contenido de los bloques `<script>` inline (sin atributos) de un HTML
+ * propio. Sin regex a propósito: CodeQL marca toda regex de `<script>` como
+ * filtro de HTML inseguro (js/bad-tag-filter), aunque acá solo se lee el
+ * index.html de la app.
+ */
+export function inlineScripts(html: string): string[] {
+  const open = '<script>';
+  const close = '</script>';
+  const scripts: string[] = [];
+  let from = 0;
+  for (;;) {
+    const start = html.indexOf(open, from);
+    if (start === -1) break;
+    const end = html.indexOf(close, start);
+    if (end === -1) break;
+    scripts.push(html.slice(start + open.length, end));
+    from = end + close.length;
+  }
+  return scripts;
+}

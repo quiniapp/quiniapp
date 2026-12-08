@@ -6,13 +6,11 @@ import { POLLA_HINT_COOKIE } from '@helper/polla/config/session.config';
 import { CLOCK_SKEW_KEY, REFRESH_LOCK } from '@/lib/sessionHint';
 import type { AuthBoot } from '@/lib/authBoot';
 import { BACKEND_ROUTES } from '@/routes/backend-routes';
-import { CookieJar, jsonResponse, makeLocks } from './browser-env';
+import { CookieJar, inlineScripts, jsonResponse, makeLocks } from './browser-env';
 
 // El script inline de index.html, tal cual se publica.
 const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8');
-const bootScript = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-  .map((m) => m[1])
-  .find((code) => code.includes('__authBoot'))!;
+const bootScript = inlineScripts(html).find((code) => code.includes('__authBoot'))!;
 
 interface RunOptions {
   cookie?: string;
