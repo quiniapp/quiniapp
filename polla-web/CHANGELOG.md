@@ -4,6 +4,27 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Added - 2026-12-07 (service worker, fase 6 del plan de rendimiento)
+
+Las visitas repetidas (y la PWA instalada) pintan sin esperar a la red: el `index.html` y los chunks salen de la caché del service worker. Mismo SW que web (`scripts/sw/`); detalle del funcionamiento en `web/CHANGELOG.md`.
+
+- **Plugin** en `vite.config.ts`: precache de todo `dist` menos los chunks del PDF y los íconos de instalación (`icon-512` pesa 176 KB; el navegador los pide al instalar). Hoy: 76 archivos, 392 KB gzip, que bajan después del `load`.
+- **Actualización** (`lib/serviceWorker.tsx`, `main.tsx`): toast "Nueva versión disponible · Actualizar"; sin tocarlo, la versión nueva entra al cerrar la app. Chequeo al volver a la pestaña y cada 15 min.
+- **Apagado**: build con `ENABLE_SW=false`.
+- **`vercel.json`**: `/sw.js` con `Cache-Control: max-age=0, must-revalidate`.
+
+### Changed - 2026-12-07 (bundles, fase 4 del plan de rendimiento)
+
+La carga inicial (JS gzip que baja antes de pintar, medido con `scripts/check-bundle.mjs`) pasa de **199,7 KB a 147,3 KB**.
+
+- **Reparto de chunks** (`vite.config.ts`): grupos fijos por paquete (`VENDOR_GROUPS`): react, router, query (con `query-core`), radix y pdf (solo jsPDF). Cada grupo toma solo sus paquetes (`includeDependenciesRecursively: false`, con `strictExecutionOrder`); el resto lo reparte Rolldown junto a quien lo usa.
+  - Antes cada grupo arrastraba sus dependencias y `query-vendor` dejaba la mitad de `query-core` en la entrada.
+  - Radix sale de la carga inicial: el login y el layout solo piden las primitivas chicas de `Button` (slot) y `Label`, que quedan fuera del grupo (`RADIX_EAGER`). Con ellas adentro, todo Radix (select, dialog, tooltip…, 37 KB gzip) entraba en el arranque.
+- **Login sin zod** (`features/login/index.tsx`): el chequeo de campos vacíos va a mano, con los mismos mensajes que `pollaLoginSchema` (la API sigue validando con él). zod sumaba ~35 KB gzip a la carga inicial.
+- **Pestañas lazy en cuenta corriente** (`features/current-account/index.tsx`): Grupos (`GroupEditionAccounts`, el módulo más pesado de la pantalla) e Historial por fechas van en su propio chunk y se precargan 2 s después de pintar Pasadores, así el clic no espera. Las vistas por rol (pasador, admin) siguen en el chunk de la pantalla: son su vista por defecto.
+- **`vite:preloadError`** (`main.tsx`): si un deploy borró los chunks viejos, la pestaña abierta recarga para tomar el `index.html` nuevo (como mucho una vez cada 10 s, para no entrar en loop).
+- **Chequeo del bundle** (`npm run check:bundle`, también en CI): falla si la carga inicial pasa 150 KB gzip o si hay ciclos de imports estáticos entre chunks.
+
 ### Changed - 2026-12-07 (arranque y auth, fase 3 del plan de rendimiento)
 
 La app ya no espera a la API para pintarse, y renovar la sesión cuesta una llamada en lugar de tres. **Desplegar después de la API de la fase 1b** (cookie de pista `polla_hint`); sin ella, todo arranque cae en refresh (anda, pero sin la mejora).

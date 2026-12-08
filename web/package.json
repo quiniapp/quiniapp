@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "preview": "vite preview",
     "build:preview": "npm run build && npm run preview",
-    "build:analyze": "npm run build && start dist/stats.html",
+    "build:analyze": "vite build && start stats.html",
+    "check:bundle": "node ../scripts/check-bundle.mjs dist --budget 270",
     "format": "prettier --write .",
     "lint": "eslint 'src/**/*.{ts,tsx,js,jsx}'",
     "lint:fix": "eslint 'src/**/*.{ts,tsx,js,jsx}' --fix"

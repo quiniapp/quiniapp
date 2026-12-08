@@ -4,6 +4,36 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Added - 2026-12-07 (service worker, fase 6 del plan de rendimiento)
+
+Las visitas repetidas pintan sin esperar a la red: el `index.html` y los chunks salen de la caché del service worker. Apunta al TTFB y al FCP de las cargas completas (p99 de TTFB en `/` mobile: 18 s).
+
+- **Service worker propio** (`scripts/sw/`, compartido con polla-web), sin Workbox: lo genera el plugin `scripts/sw/vite-plugin-sw.ts` al final del build, sin una segunda pasada de bundling sobre el reparto de chunks.
+  - Precache: todo `dist` menos los chunks del PDF (jsPDF, html2canvas, canvg, dompurify), que se guardan en caché al usarlos. Hoy: 135 archivos, 485 KB gzip, que bajan después del `load`.
+  - Versión = hash del contenido precacheado: un deploy sin cambios da el mismo `sw.js` y no reinstala.
+  - Nunca intercepta `/api/`, `/api-backup/`, `/_vercel/` ni `/sw.js`.
+  - Navegaciones: `index.html` de la caché. Assets: caché primero; un chunk que no está (de un deploy anterior) pasa a la red y `vite:preloadError` recarga.
+- **Actualización** (`lib/serviceWorker.tsx`, `main.tsx`): se registra después del `load`. La versión nueva queda esperando y aparece el toast "Nueva versión disponible · Actualizar"; si no se toca, entra sola al cerrar todas las pestañas. Busca versiones nuevas al volver a la pestaña y cada 15 min.
+  - No se activa antes del primer render: Chrome posterga `skipWaiting` mientras el worker viejo atiende la carga de la página (medido: de 1 s a más de 16 s), y esperarlo demoraba el arranque.
+- **Apagado**: un build con `ENABLE_SW=false` publica un `sw.js` que borra las cachés, se desregistra y recarga las pestañas; la app de ese build no registra nada y limpia lo que hubiera (`__ENABLE_SW__`).
+- **`vercel.json`**: `/sw.js` con `Cache-Control: max-age=0, must-revalidate`.
+- **Test** `src/__tests__/sw-precache.test.ts`: lista, exclusiones y versión del precache.
+
+### Changed - 2026-12-07 (bundles, fase 4 del plan de rendimiento)
+
+La carga inicial (JS gzip que baja antes de pintar, medido con `scripts/check-bundle.mjs`) pasa de **422,3 KB a 142,4 KB**, y desaparece el ciclo de imports entre seis chunks (`vendor`, `react-dom-vendor`, `router-vendor`, `radix-vendor`, `query-vendor`, `feature-make-plays`) que había que sostener con `strictExecutionOrder`.
+
+- **Reparto de chunks** (`vite.config.ts`): grupos fijos por paquete (`VENDOR_GROUPS`): react, router, query (con `query-core`), radix, form (react-hook-form, zod), pdf (solo jsPDF), calendar, dnd. Cada grupo toma solo sus paquetes (`includeDependenciesRecursively: false`); el resto de node_modules lo reparte Rolldown junto a quien lo usa.
+  - Fuera el grupo genérico `vendor`: llevaba a la carga inicial el árbol de jsPDF (html2canvas, canvg, core-js, pako, dompurify), dnd-kit, zod y react-hook-form (210 KB gzip).
+  - Fuera los grupos `feature-*`: `feature-make-plays` se quedaba con código compartido (`apiClient`, `ClockProvider`, `ui/select`) y entraba en toda carga inicial.
+  - html2canvas, canvg y dompurify, que jsPDF importa de forma dinámica (para `.html()` y SVG), quedan en chunks propios que no se piden: imprimir baja jsPDF (112 KB) más fflate y fast-png.
+  - Se mantiene `strictExecutionOrder`, que Rolldown pide con `includeDependenciesRecursively: false`.
+- **Login lazy** (`routes/route.tsx`, `components/skeletons/LoginSkeleton.tsx`, `lib/startAuthBoot.ts`): el formulario con react-hook-form y zod ya no lo baja cada usuario logueado. Sin sesión, `startAuthBoot` pide el chunk del login en paralelo con el arranque (y también tras un refresh denegado). Mientras llega se ve `LoginSkeleton`, con las mismas clases `.qs-*` del shell de `index.html`: CLS 0 en desktop y mobile.
+- **Calendario lazy de verdad** (`components/button/SelectDayToSearch.tsx`, `SelectDayCalendar.tsx`): el `Calendar` ya era lazy, pero el locale `es` de react-day-picker se importaba estático y arrastraba react-day-picker y date-fns (22,6 KB) a la carga inicial. Ahora el locale viaja con el calendario, que baja al abrir el selector de fecha.
+- **Visualizer** solo con `npm run build:analyze` (o `ANALYZE=1`), en `web/stats.html` (ignorado por git). Antes se generaba en cada build dentro de `dist/` y se publicaba.
+- **`vite:preloadError`** (`main.tsx`): la recarga tras un deploy (chunks viejos borrados) se permite una vez cada 10 s. Antes la marca de sesión no se borraba y, después de la primera recarga, la pestaña ya no se recuperaba de otro deploy.
+- **Chequeo del bundle** (`npm run check:bundle`, también en CI): falla si la carga inicial pasa 270 KB gzip o si hay ciclos de imports estáticos entre chunks (con Rolldown un ciclo da página en blanco aunque el build pase).
+
 ### Changed - 2026-12-07 (arranque y auth, fase 3 del plan de rendimiento)
 
 Desplegar **después** de la API con la fase 1b (cookie de pista `qa_hint` y refresh que devuelve `user`). Con una API vieja funciona, pero hace llamadas de más.

@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import tailwindcss from 'tailwindcss';
 import autoprefixer from 'autoprefixer';
+import { serviceWorker } from '../scripts/sw/vite-plugin-sw.ts';
 import { visualizer } from 'rollup-plugin-visualizer';
 
 const commitDate = (() => {
@@ -29,113 +30,52 @@ const speedInsightsSampleRate = (() => {
   return rate;
 })();
 
-// Los ids de módulo se normalizan a `/` porque en Windows pueden venir con `\`.
-const normalizeId = (id: string) => id.replace(/\\/g, '/');
+/**
+ * `test` de un grupo: el módulo es de alguno de estos paquetes de node_modules
+ * (nombres o patrones de regex, como `@radix-ui/[^/]+`). El id se normaliza a
+ * `/` porque en Windows puede venir con `\`.
+ */
+const pkgs = (pattern: string) => {
+  const re = new RegExp(`/node_modules/(?:${pattern})/`);
+  return (id: string) => re.test(id.replaceAll('\\', '/'));
+};
 
 /**
- * Chunk de cada dependencia externa, para mejor caching. Todo módulo de
- * node_modules recibe un nombre (el último caso es 'vendor').
+ * Chunks propios de las dependencias grandes, para que se cacheen aparte del
+ * código de la app. Cada grupo toma solo los paquetes que nombra
+ * (`includeDependenciesRecursively: false`); el resto de node_modules queda al
+ * reparto automático de Rolldown, que lo pone junto a quien lo usa: una
+ * dependencia de una pantalla lazy ya no se precarga en el arranque, como
+ * pasaba con el viejo grupo genérico 'vendor' (llevaba jsPDF y sus deps,
+ * dnd-kit y zod a la carga inicial).
+ *
+ * Los grupos que se cargan juntos con el arranque (react, router, query,
+ * radix, form) no importan nada fuera de su propio grupo salvo react: así no
+ * se arman ciclos entre chunks (`scripts/check-bundle.mjs` lo verifica).
  */
-function vendorChunkName(rawId: string): string | null {
-  const id = normalizeId(rawId);
+const VENDOR_GROUPS = [
+  { name: 'react-vendor', test: pkgs('react|react-dom|scheduler') },
+  { name: 'router-vendor', test: pkgs('react-router|react-router-dom|cookie|set-cookie-parser') },
+  { name: 'query-vendor', test: pkgs('@tanstack/(?:query-core|react-query)') },
+  {
+    // Radix y lo que usa por dentro (posicionamiento, bloqueo de scroll, foco).
+    name: 'radix-vendor',
+    test: pkgs(
+      '@radix-ui/[^/]+|@floating-ui/[^/]+|react-remove-scroll|react-remove-scroll-bar|react-style-singleton|use-callback-ref|use-sidecar|aria-hidden'
+    ),
+  },
+  { name: 'form-vendor', test: pkgs('react-hook-form|@hookform/resolvers|zod') },
+  // Diferidos: solo los piden las pantallas que los usan.
+  // Solo jsPDF: html2canvas, canvg y dompurify los importa de forma dinámica
+  // (para `.html()` y SVG) y quedan en chunks propios que nunca se piden.
+  { name: 'pdf-vendor', test: pkgs('jspdf|jspdf-autotable') },
+  { name: 'calendar-vendor', test: pkgs('react-day-picker|date-fns|@date-fns/tz') },
+  { name: 'dnd-vendor', test: pkgs('@dnd-kit/[^/]+') },
+].map((group) => ({ ...group, includeDependenciesRecursively: false }));
 
-  if (id.includes('node_modules')) {
-    // Atribución de Web Vitals (lib/vitalsDebug.ts): se importa solo con
-    // localStorage.vitals_debug = '1'. Sin grupo queda en su propio chunk
-    // diferido; en 'vendor' se precargaría para todos.
-    if (id.includes('/node_modules/web-vitals/')) {
-      return null;
-    }
-
-    // PDF generation (lazy-loaded, separate chunk)
-    // DEBE estar primero porque NO depende de React
-    if (id.includes('jspdf')) {
-      return 'pdf-vendor';
-    }
-
-    // Calendar component dependencies (lazy-loaded via SelectDayToSearch)
-    if (id.includes('react-day-picker') || id.includes('date-fns')) {
-      return 'calendar-vendor';
-    }
-
-    // Date libraries (lazy-loaded con ClockProvider)
-    // Puede estar separado porque no depende de React directamente
-    if (id.includes('dayjs')) {
-      return 'date-vendor';
-    }
-
-    // React core - base que todo depende
-    if (id.includes('react-dom')) {
-      return 'react-dom-vendor';
-    }
-
-    // React base (scheduler, react)
-    if (id.includes('/react/') || id.includes('scheduler')) {
-      return 'react-vendor';
-    }
-
-    // React Router
-    if (id.includes('react-router') || id.includes('@remix-run')) {
-      return 'router-vendor';
-    }
-
-    // TanStack Query
-    if (id.includes('@tanstack/react-query')) {
-      return 'query-vendor';
-    }
-
-    // Radix UI components (separado para mejor caching)
-    if (id.includes('@radix-ui')) {
-      return 'radix-vendor';
-    }
-
-    // Icons (lucide-react es grande)
-    if (id.includes('lucide-react')) {
-      return 'icons-vendor';
-    }
-
-    // Utility libraries
-    if (
-      id.includes('clsx') ||
-      id.includes('tailwind-merge') ||
-      id.includes('class-variance-authority')
-    ) {
-      return 'utils-vendor';
-    }
-
-    // Otras dependencias
-    return 'vendor';
-  }
-
-  return null;
-}
-
-/**
- * Feature chunks - solo para archivos grandes. Las rutas lazy-loaded ya generan
- * chunks automáticamente; esto es para features específicos que queremos
- * separar. Devolver null deja el módulo al reparto automático de Rolldown.
- */
-function featureChunkName(rawId: string): string | null {
-  const id = normalizeId(rawId);
-
-  if (id.includes('node_modules')) {
-    return null;
-  }
-  if (id.includes('src/features/make-plays')) {
-    return 'feature-make-plays';
-  }
-  if (id.includes('src/features/plays-and-hits')) {
-    return 'feature-plays-hits';
-  }
-  if (id.includes('src/features/results')) {
-    return 'feature-results';
-  }
-  if (id.includes('src/features/terminal-ticket')) {
-    return 'feature-tickets';
-  }
-
-  return null;
-}
+// Service worker (scripts/sw/): encendido salvo que el build corra con
+// ENABLE_SW=false, que publica un sw.js que se desregistra y borra las cachés.
+const enableServiceWorker = process.env.ENABLE_SW !== 'false';
 
 export default defineConfig({
   define: {
@@ -145,18 +85,26 @@ export default defineConfig({
     // no de los .env. Sin la variable, el paquete queda fuera del bundle.
     __ENABLE_SPEED_INSIGHTS__: JSON.stringify(process.env.ENABLE_SPEED_INSIGHTS === 'true'),
     __SPEED_INSIGHTS_SAMPLE_RATE__: JSON.stringify(speedInsightsSampleRate),
+    __ENABLE_SW__: JSON.stringify(enableServiceWorker),
   },
 
   plugins: [
     react(),
-    // Bundle analyzer - genera stats.html en dist/
-    visualizer({
-      filename: './dist/stats.html',
-      open: false, // No abrir automáticamente
-      gzipSize: true,
-      brotliSize: true,
-      template: 'treemap', // 'sunburst' | 'treemap' | 'network'
+    serviceWorker({
+      enabled: enableServiceWorker,
+      // Lo del PDF se guarda en caché recién cuando se usa.
+      exclude: [/^js\/(?:pdf-vendor|jspdf\.es\.min|html2canvas|index\.es|purify\.es)-/],
     }),
+    // Mapa del bundle solo con `npm run build:analyze` (o ANALYZE=1), en
+    // web/stats.html: dentro de dist/ se publicaba en producción.
+    (process.env.npm_lifecycle_event === 'build:analyze' || process.env.ANALYZE === '1') &&
+      visualizer({
+        filename: './stats.html',
+        open: false,
+        gzipSize: true,
+        brotliSize: true,
+        template: 'treemap',
+      }),
   ],
 
   css: {
@@ -216,31 +164,11 @@ export default defineConfig({
     // Opciones de Rolldown (Vite 8) para code splitting
     rolldownOptions: {
       output: {
-        // Vite 8 deprecó `manualChunks`; esto reproduce el reparto que hacía.
-        // Rolldown mete en el chunk de cada módulo capturado también sus
-        // dependencias, así que el orden importa: con un solo grupo, un feature
-        // se llevaba react-dom, el router y Radix.
-        codeSplitting: {
-          groups: [
-            // 1º las dependencias, cada una a su chunk y sin arrastrar las suyas
-            // (también tienen nombre propio).
-            {
-              name: vendorChunkName,
-              priority: 2,
-              includeDependenciesRecursively: false,
-              debugName: 'vendor-chunks',
-            },
-            // 2º los features, que se llevan el código propio que usan y no
-            // quedó en otro chunk (como hacía Rollup).
-            { name: featureChunkName, priority: 1, debugName: 'feature-chunks' },
-          ],
-        },
-        // Hay chunks que se importan en ciclo (vendor ↔ react-dom-vendor y
-        // vendor ↔ radix-vendor). Rollup lo toleraba; con Rolldown el CommonJS
-        // de un chunk puede no estar inicializado cuando el otro lo llama
-        // ("require_react_dom is not a function", página en blanco). Esto
-        // respeta el orden de ejecución del código fuente, como pide Rolldown
-        // al usar includeDependenciesRecursively: false.
+        codeSplitting: { groups: VENDOR_GROUPS },
+        // Con includeDependenciesRecursively: false, Rolldown pide respetar el
+        // orden de ejecución del código fuente entre chunks: sin esto, el
+        // CommonJS de un chunk puede no estar inicializado cuando otro lo llama
+        // ("require_react_dom is not a function", página en blanco).
         strictExecutionOrder: true,
 
         // Nombres de archivos con hash para cache busting
