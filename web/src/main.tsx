@@ -4,6 +4,7 @@ import './styles/index.css';
 import App from './pages/App.tsx';
 import { startVitalsDebug } from './lib/vitalsDebug';
 import { startAuthBoot } from './lib/startAuthBoot';
+import { startServiceWorker } from './lib/serviceWorker';
 
 // Un deploy nuevo borra los chunks viejos y el import dinámico de una pestaña
 // abierta falla: se recarga para tomar el index.html nuevo. Como mucho una vez
@@ -24,3 +25,6 @@ startVitalsDebug();
 startAuthBoot();
 
 createRoot(document.getElementById('root')!).render(<App />);
+
+// Service worker: se registra después del load (scripts/sw/).
+startServiceWorker();

@@ -4,7 +4,22 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
-### Changed - 2026-12-08 (bundles, fase 4 del plan de rendimiento)
+### Added - 2026-12-07 (service worker, fase 6 del plan de rendimiento)
+
+Las visitas repetidas pintan sin esperar a la red: el `index.html` y los chunks salen de la caché del service worker. Apunta al TTFB y al FCP de las cargas completas (p99 de TTFB en `/` mobile: 18 s).
+
+- **Service worker propio** (`scripts/sw/`, compartido con polla-web), sin Workbox: lo genera el plugin `scripts/sw/vite-plugin-sw.ts` al final del build, sin una segunda pasada de bundling sobre el reparto de chunks.
+  - Precache: todo `dist` menos los chunks del PDF (jsPDF, html2canvas, canvg, dompurify), que se guardan en caché al usarlos. Hoy: 135 archivos, 485 KB gzip, que bajan después del `load`.
+  - Versión = hash del contenido precacheado: un deploy sin cambios da el mismo `sw.js` y no reinstala.
+  - Nunca intercepta `/api/`, `/api-backup/`, `/_vercel/` ni `/sw.js`.
+  - Navegaciones: `index.html` de la caché. Assets: caché primero; un chunk que no está (de un deploy anterior) pasa a la red y `vite:preloadError` recarga.
+- **Actualización** (`lib/serviceWorker.tsx`, `main.tsx`): se registra después del `load`. La versión nueva queda esperando y aparece el toast "Nueva versión disponible · Actualizar"; si no se toca, entra sola al cerrar todas las pestañas. Busca versiones nuevas al volver a la pestaña y cada 15 min.
+  - No se activa antes del primer render: Chrome posterga `skipWaiting` mientras el worker viejo atiende la carga de la página (medido: de 1 s a más de 16 s), y esperarlo demoraba el arranque.
+- **Apagado**: un build con `ENABLE_SW=false` publica un `sw.js` que borra las cachés, se desregistra y recarga las pestañas; la app de ese build no registra nada y limpia lo que hubiera (`__ENABLE_SW__`).
+- **`vercel.json`**: `/sw.js` con `Cache-Control: max-age=0, must-revalidate`.
+- **Test** `src/__tests__/sw-precache.test.ts`: lista, exclusiones y versión del precache.
+
+### Changed - 2026-12-07 (bundles, fase 4 del plan de rendimiento)
 
 La carga inicial (JS gzip que baja antes de pintar, medido con `scripts/check-bundle.mjs`) pasa de **422,3 KB a 142,4 KB**, y desaparece el ciclo de imports entre seis chunks (`vendor`, `react-dom-vendor`, `router-vendor`, `radix-vendor`, `query-vendor`, `feature-make-plays`) que había que sostener con `strictExecutionOrder`.
 

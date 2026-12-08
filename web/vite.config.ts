@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import tailwindcss from 'tailwindcss';
 import autoprefixer from 'autoprefixer';
+import { serviceWorker } from '../scripts/sw/vite-plugin-sw.ts';
 import { visualizer } from 'rollup-plugin-visualizer';
 
 const commitDate = (() => {
@@ -72,6 +73,10 @@ const VENDOR_GROUPS = [
   { name: 'dnd-vendor', test: pkgs('@dnd-kit/[^/]+') },
 ].map((group) => ({ ...group, includeDependenciesRecursively: false }));
 
+// Service worker (scripts/sw/): encendido salvo que el build corra con
+// ENABLE_SW=false, que publica un sw.js que se desregistra y borra las cachés.
+const enableServiceWorker = process.env.ENABLE_SW !== 'false';
+
 export default defineConfig({
   define: {
     __COMMIT_DATE__: JSON.stringify(commitDate),
@@ -80,10 +85,16 @@ export default defineConfig({
     // no de los .env. Sin la variable, el paquete queda fuera del bundle.
     __ENABLE_SPEED_INSIGHTS__: JSON.stringify(process.env.ENABLE_SPEED_INSIGHTS === 'true'),
     __SPEED_INSIGHTS_SAMPLE_RATE__: JSON.stringify(speedInsightsSampleRate),
+    __ENABLE_SW__: JSON.stringify(enableServiceWorker),
   },
 
   plugins: [
     react(),
+    serviceWorker({
+      enabled: enableServiceWorker,
+      // Lo del PDF se guarda en caché recién cuando se usa.
+      exclude: [/^js\/(?:pdf-vendor|jspdf\.es\.min|html2canvas|index\.es|purify\.es)-/],
+    }),
     // Mapa del bundle solo con `npm run build:analyze` (o ANALYZE=1), en
     // web/stats.html: dentro de dist/ se publicaba en producción.
     (process.env.npm_lifecycle_event === 'build:analyze' || process.env.ANALYZE === '1') &&
