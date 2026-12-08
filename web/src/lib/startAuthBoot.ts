@@ -27,13 +27,16 @@ const ROUTE_DATA: Partial<Record<string, () => void>> = {
  * cargar el JS, y precarga en paralelo lo que la primera pantalla va a pedir:
  * - refresh en curso → los requests esperan a que termine (si no, cada uno
  *   recibiría 401 y pediría su propio refresh);
- * - Layout y chunk de la ruta actual, ya mismo;
+ * - Layout y chunk de la ruta actual, ya mismo (el del login, si no hay sesión);
  * - datos de la ruta, apenas la sesión responde ok.
  * Corre una vez, antes del primer render.
  */
 export function startAuthBoot(): void {
   const boot = getAuthBoot();
-  if (boot.kind === 'none') return;
+  if (boot.kind === 'none') {
+    void import('@/features/login');
+    return;
+  }
 
   if (boot.kind === 'refresh' && boot.promise) apiClient.setBootGate(boot.promise);
 
@@ -52,6 +55,7 @@ export function startAuthBoot(): void {
         if (outcome === 'ok') calibrateClockSkew(boot.hint);
         if (outcome === 'denied') clearHint();
       }
+      if (outcome === 'denied') void import('@/features/login');
       if (outcome === 'ok') ROUTE_DATA[route]?.();
     })
     .catch(noop);

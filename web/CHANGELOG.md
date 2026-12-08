@@ -4,6 +4,21 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-08 (bundles, fase 4 del plan de rendimiento)
+
+La carga inicial (JS gzip que baja antes de pintar, medido con `scripts/check-bundle.mjs`) pasa de **422,3 KB a 142,4 KB**, y desaparece el ciclo de imports entre seis chunks (`vendor`, `react-dom-vendor`, `router-vendor`, `radix-vendor`, `query-vendor`, `feature-make-plays`) que había que sostener con `strictExecutionOrder`.
+
+- **Reparto de chunks** (`vite.config.ts`): grupos fijos por paquete (`VENDOR_GROUPS`): react, router, query (con `query-core`), radix, form (react-hook-form, zod), pdf (solo jsPDF), calendar, dnd. Cada grupo toma solo sus paquetes (`includeDependenciesRecursively: false`); el resto de node_modules lo reparte Rolldown junto a quien lo usa.
+  - Fuera el grupo genérico `vendor`: llevaba a la carga inicial el árbol de jsPDF (html2canvas, canvg, core-js, pako, dompurify), dnd-kit, zod y react-hook-form (210 KB gzip).
+  - Fuera los grupos `feature-*`: `feature-make-plays` se quedaba con código compartido (`apiClient`, `ClockProvider`, `ui/select`) y entraba en toda carga inicial.
+  - html2canvas, canvg y dompurify, que jsPDF importa de forma dinámica (para `.html()` y SVG), quedan en chunks propios que no se piden: imprimir baja jsPDF (112 KB) más fflate y fast-png.
+  - Se mantiene `strictExecutionOrder`, que Rolldown pide con `includeDependenciesRecursively: false`.
+- **Login lazy** (`routes/route.tsx`, `components/skeletons/LoginSkeleton.tsx`, `lib/startAuthBoot.ts`): el formulario con react-hook-form y zod ya no lo baja cada usuario logueado. Sin sesión, `startAuthBoot` pide el chunk del login en paralelo con el arranque (y también tras un refresh denegado). Mientras llega se ve `LoginSkeleton`, con las mismas clases `.qs-*` del shell de `index.html`: CLS 0 en desktop y mobile.
+- **Calendario lazy de verdad** (`components/button/SelectDayToSearch.tsx`, `SelectDayCalendar.tsx`): el `Calendar` ya era lazy, pero el locale `es` de react-day-picker se importaba estático y arrastraba react-day-picker y date-fns (22,6 KB) a la carga inicial. Ahora el locale viaja con el calendario, que baja al abrir el selector de fecha.
+- **Visualizer** solo con `npm run build:analyze` (o `ANALYZE=1`), en `web/stats.html` (ignorado por git). Antes se generaba en cada build dentro de `dist/` y se publicaba.
+- **`vite:preloadError`** (`main.tsx`): la recarga tras un deploy (chunks viejos borrados) se permite una vez cada 10 s. Antes la marca de sesión no se borraba y, después de la primera recarga, la pestaña ya no se recuperaba de otro deploy.
+- **Chequeo del bundle** (`npm run check:bundle`, también en CI): falla si la carga inicial pasa 270 KB gzip o si hay ciclos de imports estáticos entre chunks (con Rolldown un ciclo da página en blanco aunque el build pase).
+
 ### Changed - 2026-12-07 (arranque y auth, fase 3 del plan de rendimiento)
 
 Desplegar **después** de la API con la fase 1b (cookie de pista `qa_hint` y refresh que devuelve `user`). Con una API vieja funciona, pero hace llamadas de más.

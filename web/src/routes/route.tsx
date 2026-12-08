@@ -2,13 +2,17 @@ import { lazy, Suspense } from 'react';
 import { Navigate } from 'react-router-dom';
 import { LoadingFallback } from '@/components/molecules/LoadingFallback';
 import { LayoutSkeleton } from '@/components/skeletons/LayoutSkeleton';
+import { LoginSkeleton } from '@/components/skeletons/LoginSkeleton';
 
 // Eager imports (necesarios inmediatamente)
-import LoginPage from '@/features/login';
 import ProtectedRoute from '@/protected/protected-routes.tsx';
 import { ROUTES } from '@/types/routes.type';
 
 // Lazy imports (cargados bajo demanda)
+// El login también: con su formulario (react-hook-form y zod) en la carga
+// inicial, lo pagaba cada usuario ya logueado. El visitante sin sesión lo pide
+// en paralelo desde startAuthBoot, y mientras tanto ve el shell del login.
+const LoginPage = lazy(() => import('@/features/login'));
 const Layout = lazy(() => import('@/components/layout'));
 const CurrentAccountPage = lazy(() => import('@/pages/current-account.tsx'));
 const GroupsPage = lazy(() => import('@/pages/groups'));
@@ -43,7 +47,11 @@ export const RoutesContent = [
   {
     path: ROUTES.LOGIN,
     id: 'Login',
-    element: <LoginPage />,
+    element: (
+      <Suspense fallback={<LoginSkeleton />}>
+        <LoginPage />
+      </Suspense>
+    ),
   },
   {
     path: '/',
