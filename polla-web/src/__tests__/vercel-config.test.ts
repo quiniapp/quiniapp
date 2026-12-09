@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const KEYS = [
@@ -102,5 +105,83 @@ describe('vercel.ts de polla-web', () => {
         { key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' },
       ]);
     }
+  });
+});
+
+/**
+ * Vercel valida vercel.ts al crear el deploy, antes del build y sin ejecutarlo:
+ * lee los objetos literales del config y un valor que no es literal (una
+ * constante, un ternario, process.env) cuenta como ausente. Con
+ * `destination: PROXY_FUNCTION` el deploy falló con "`rewrites[0]` missing
+ * required property `destination`". Las llamadas a función no se validan ahí:
+ * el build las ejecuta, así que lo que depende del entorno va dentro de una.
+ */
+function nonLiteralValues(source: string): string[] {
+  const file = ts.createSourceFile('vercel.ts', source, ts.ScriptTarget.Latest, true);
+  const problems: string[] = [];
+
+  const check = (node: ts.Expression, path: string): void => {
+    while (
+      ts.isAsExpression(node) ||
+      ts.isSatisfiesExpression(node) ||
+      ts.isParenthesizedExpression(node)
+    ) {
+      node = node.expression;
+    }
+    if (ts.isObjectLiteralExpression(node)) {
+      for (const prop of node.properties) {
+        if (!ts.isPropertyAssignment(prop)) {
+          problems.push(`${path}: ${prop.getText(file)}`);
+          continue;
+        }
+        check(prop.initializer, `${path}.${prop.name.getText(file)}`);
+      }
+      return;
+    }
+    if (ts.isArrayLiteralExpression(node)) {
+      node.elements.forEach((el, i) => check(el, `${path}[${i}]`));
+      return;
+    }
+    const literal =
+      ts.isStringLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node) ||
+      ts.isNumericLiteral(node) ||
+      node.kind === ts.SyntaxKind.TrueKeyword ||
+      node.kind === ts.SyntaxKind.FalseKeyword ||
+      node.kind === ts.SyntaxKind.NullKeyword;
+    if (!literal && !ts.isCallExpression(node)) problems.push(`${path}: ${node.getText(file)}`);
+  };
+
+  const config = file.statements
+    .filter(ts.isVariableStatement)
+    .flatMap((stmt) => stmt.declarationList.declarations)
+    .find((decl) => decl.name.getText(file) === 'config');
+  if (!config?.initializer) throw new Error('vercel.ts no declara config');
+  check(config.initializer, 'config');
+  return problems;
+}
+
+describe('vercel.ts pasa la validación previa al build', () => {
+  const source = readFileSync(resolve(__dirname, '../../vercel.ts'), 'utf8');
+
+  it('cada valor del config es literal o una llamada a función', () => {
+    expect(nonLiteralValues(source)).toEqual([]);
+  });
+
+  it('detecta constantes, ternarios y process.env (control del propio chequeo)', () => {
+    const bad = `const X = '/a';
+export const config = {
+  rewrites: [
+    { source: '/x', destination: X },
+    cond ? { source: '/y', destination: '/y' } : { source: '/z', destination: '/z' },
+    { source: '/w', destination: \`\${process.env.API}/w\` },
+    rewrite('/ok'),
+  ],
+};`;
+    expect(nonLiteralValues(bad)).toEqual([
+      'config.rewrites[0].destination: X',
+      "config.rewrites[1]: cond ? { source: '/y', destination: '/y' } : { source: '/z', destination: '/z' }",
+      'config.rewrites[2].destination: `${process.env.API}/w`',
+    ]);
   });
 });
