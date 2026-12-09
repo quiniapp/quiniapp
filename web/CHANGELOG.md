@@ -4,6 +4,25 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-09 (proxy, fase 5)
+
+- **`vercel.ts`**: los deploys de `perf/fase5-proxy` fallaban al crearse, antes del build, con "`rewrites[0]` missing required property `destination`". Vercel valida `config` sin ejecutar el archivo y un valor que no es literal cuenta como ausente: `destination: PROXY_FUNCTION` (una constante) y el ternario del rewrite de `/api` no pasaban. Ahora los valores del objeto son literales y el rewrite de `/api` sale de `apiRewrite()`, una llamada que el build ejecuta. El JSON compilado es el mismo que antes.
+- **`src/__tests__/vercel-config.test.ts`**: test que recorre el AST de `vercel.ts` y falla si un valor de `config` no es literal ni una llamada a función, con un caso de control que verifica que el chequeo detecta constantes, ternarios y `process.env`.
+
+### Changed - 2026-12-08 (proxy, fase 5 del plan de rendimiento)
+
+`/api` deja de pasar por la función `api/api-proxy.ts`: es un rewrite externo del edge de Vercel directo a la API. Se van el arranque en frío de la función, el desvío por su región (`iad1`) y el corte a los 4 s, que devolvía 502 en los endpoints largos y en las mutaciones lentas mientras Railway seguía procesando. Las cookies siguen siendo del mismo origen.
+
+- **`vercel.ts`** reemplaza a `vercel.json` (Vercel no admite los dos). Mismos headers de caché y mismo fallback del SPA, más:
+  - `/api/:path*` → `${URL de la API}/api/:path*`. La URL se lee del entorno al compilar, en el mismo orden que la función: `API_BASE_URL`, `API_BASE_URL_STAGING`, `API_BASE_URL_DEV`. No hace falta crear variables.
+  - Si el build no ve ninguna (o no es una URL http/https), `/api` sigue por la función como antes. El log del build dice qué modo quedó: `[vercel.ts] /api → rewrite externo a <host>` o `[vercel.ts] sin URL de la API en el build: …`.
+  - `x-vercel-enable-rewrite-caching: 0` en `/api/:path*`: los proyectos creados después de abril de 2026 cachean los rewrites externos según los headers de la respuesta; la API nunca se cachea en el edge.
+  - `/api-backup/(.*)` → la función.
+- **`api/api-proxy.ts`**: además de `/api/*` (solo en el modo de arriba), atiende `/api-backup/*`, que va directo al backup (`API_BASE_URL_BACKUP`, Render) y solo acepta GET y HEAD (405 para el resto).
+- **`lib/apiClient.ts`**: un GET (también `fetchRaw`) que recibe 502/503/504 o un error de red reintenta una vez por `/api-backup/…`. Las mutaciones nunca se reintentan, porque la API principal pudo haberlas procesado. Si el backup tampoco responde, queda el error de la principal. La API no devuelve esos estados en sus rutas (solo `/health` usa 503): los pone el edge de Vercel o el de Railway cuando la API no responde.
+- **Tests**: `src/__tests__/api-client-backup.test.ts` (reintento por el backup) y `src/__tests__/vercel-config.test.ts` (modos de `vercel.ts`, orden de las variables, headers).
+- **Pendiente de verificar en el deploy**: el log del build (qué modo quedó) y el tiempo máximo que Vercel espera a la API en un rewrite externo frente a los endpoints largos.
+
 ### Added - 2026-12-07 (service worker, fase 6 del plan de rendimiento)
 
 Las visitas repetidas pintan sin esperar a la red: el `index.html` y los chunks salen de la caché del service worker. Apunta al TTFB y al FCP de las cargas completas (p99 de TTFB en `/` mobile: 18 s).

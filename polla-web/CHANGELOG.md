@@ -4,6 +4,19 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-09 (proxy, fase 5)
+
+- **`vercel.ts`**: igual que en web, el deploy fallaba al crearse con "`rewrites[0]` missing required property `destination`" porque Vercel valida `config` sin ejecutarlo y `destination: PROXY_FUNCTION` no es literal. Valores literales y el rewrite de `/api` en `apiRewrite()`. Test nuevo en `src/__tests__/vercel-config.test.ts` que recorre el AST y exige literales o llamadas.
+
+### Changed - 2026-12-08 (proxy, fase 5 del plan de rendimiento)
+
+`/api` deja de pasar por la función `api/api-proxy.ts`: es un rewrite externo del edge de Vercel directo a la API (sin arranque en frío, sin el desvío por `iad1` y sin el corte a los 4 s). Detalle en `web/CHANGELOG.md`.
+
+- **`vercel.ts`** reemplaza a `vercel.json`. La URL de la API se lee al compilar en el orden de la función: `POLLA_API_BASE_URL`, `API_BASE_URL`, `API_BASE_URL_STAGING`, `API_BASE_URL_DEV`. Sin ninguna, `/api` sigue por la función. `x-vercel-enable-rewrite-caching: 0` en `/api/:path*` (polla-prod es posterior a abril de 2026 y cachea rewrites externos por defecto).
+- **`api/api-proxy.ts`**: atiende `/api-backup/*`, directo al backup (`POLLA_API_BASE_URL_BACKUP` o `API_BASE_URL_BACKUP`), solo GET y HEAD.
+- **`lib/apiClient.ts`**: un GET que recibe 502/503/504 o un error de red reintenta una vez por `/api-backup/…`; las mutaciones nunca.
+- **Tests**: `src/__tests__/auth/api-client-backup.test.ts` y `src/__tests__/vercel-config.test.ts`.
+
 ### Added - 2026-12-07 (service worker, fase 6 del plan de rendimiento)
 
 Las visitas repetidas (y la PWA instalada) pintan sin esperar a la red: el `index.html` y los chunks salen de la caché del service worker. Mismo SW que web (`scripts/sw/`); detalle del funcionamiento en `web/CHANGELOG.md`.
