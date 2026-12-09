@@ -4,6 +4,11 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-09 (proxy, fase 5)
+
+- **`vercel.ts`**: los deploys de `perf/fase5-proxy` fallaban al crearse, antes del build, con "`rewrites[0]` missing required property `destination`". Vercel valida `config` sin ejecutar el archivo y un valor que no es literal cuenta como ausente: `destination: PROXY_FUNCTION` (una constante) y el ternario del rewrite de `/api` no pasaban. Ahora los valores del objeto son literales y el rewrite de `/api` sale de `apiRewrite()`, una llamada que el build ejecuta. El JSON compilado es el mismo que antes.
+- **`src/__tests__/vercel-config.test.ts`**: test que recorre el AST de `vercel.ts` y falla si un valor de `config` no es literal ni una llamada a función, con un caso de control que verifica que el chequeo detecta constantes, ternarios y `process.env`.
+
 ### Changed - 2026-12-08 (proxy, fase 5 del plan de rendimiento)
 
 `/api` deja de pasar por la función `api/api-proxy.ts`: es un rewrite externo del edge de Vercel directo a la API. Se van el arranque en frío de la función, el desvío por su región (`iad1`) y el corte a los 4 s, que devolvía 502 en los endpoints largos y en las mutaciones lentas mientras Railway seguía procesando. Las cookies siguen siendo del mismo origen.

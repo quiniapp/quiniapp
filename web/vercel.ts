@@ -14,6 +14,13 @@
  * /api-backup/* va a la función, que solo deja pasar GET y HEAD hacia el backup
  * (Render). apiClient lo usa para reintentar una lectura cuando la API
  * principal no responde.
+ *
+ * Vercel valida `config` al crear el deploy, antes del build y sin ejecutar el
+ * archivo: un valor que no es literal (una constante, un ternario,
+ * process.env) cuenta como ausente y el deploy falla. Por eso los valores del
+ * objeto son literales, y lo que depende del entorno va dentro de una llamada
+ * (apiRewrite), que el build sí ejecuta. src/__tests__/vercel-config.test.ts
+ * lo controla.
  */
 
 type Header = { key: string; value: string };
@@ -44,10 +51,17 @@ console.log(
     : '[vercel.ts] sin URL de la API en el build: /api sigue por la función api-proxy'
 );
 
-const cache = (source: string, value: string) => ({
+const cache = (source: string, value: string): { source: string; headers: Header[] } => ({
   source,
-  headers: [{ key: 'Cache-Control', value }] as Header[],
+  headers: [{ key: 'Cache-Control', value }],
 });
+
+/** /api: rewrite externo si el build vio la URL de la API; si no, la función. */
+function apiRewrite(): Rewrite {
+  return apiBase
+    ? { source: '/api/:path*', destination: `${apiBase}/api/:path*` }
+    : { source: '/api/(.*)', destination: PROXY_FUNCTION };
+}
 
 export const config = {
   headers: [
@@ -61,14 +75,13 @@ export const config = {
     // externos según los headers de la respuesta. La API nunca se cachea.
     {
       source: '/api/:path*',
-      headers: [{ key: 'x-vercel-enable-rewrite-caching', value: '0' }] as Header[],
+      headers: [{ key: 'x-vercel-enable-rewrite-caching', value: '0' }],
     },
   ],
   rewrites: [
-    { source: '/api-backup/(.*)', destination: PROXY_FUNCTION },
-    apiBase
-      ? { source: '/api/:path*', destination: `${apiBase}/api/:path*` }
-      : { source: '/api/(.*)', destination: PROXY_FUNCTION },
+    // Literal a propósito (ver el encabezado): es el mismo valor que PROXY_FUNCTION.
+    { source: '/api-backup/(.*)', destination: '/api/api-proxy' },
+    apiRewrite(),
     { source: '/(.*)', destination: '/index.html' },
-  ] as Rewrite[],
+  ],
 };
