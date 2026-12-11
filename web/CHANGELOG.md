@@ -32,6 +32,11 @@ All notable changes to the Web workspace are documented in this file.
 - **LCP mobile** ("No se encontraron jugadas"): ya se pinta en el primer render de la tabla (las jugadas son estado local, no una query); lo que la demoraba era el arranque, cubierto por las fases 3 y 4, y los modales montados al inicio, que ahora no cargan hasta abrirse.
 - **Tests**: `src/__tests__/yield-to-main.test.ts`.
 
+#### `/results`
+- **Celdas con estado propio** (`features/results/index.tsx`, INP desktop de hasta 544 ms en estos inputs): cada tecla re-renderizaba la página entera (turnos, quinielas, modales) antes de pintar. Ahora `ResultInput` guarda su valor y copia el cambio a los resultados del provider dentro de `startTransition`, que no bloquea la pintura.
+- **`resultsVersion`** (`provider/ResultsProvider.tsx`, `context/ResultsContext.tsx`): sube cuando los resultados se reemplazan (fetch, cambio de turno/quiniela/fecha, limpieza) y va en la key de las celdas, que se remontan con el valor nuevo. Mismo comportamiento que antes ante esos reemplazos.
+- `quini-check.tsx`: la lista de quinielas para el radio group se memoiza.
+
 ### Fixed - 2026-12-09 (proxy, fase 5)
 
 - **`vercel.ts`**: los deploys de `perf/fase5-proxy` fallaban al crearse, antes del build, con "`rewrites[0]` missing required property `destination`". Vercel valida `config` sin ejecutar el archivo y un valor que no es literal cuenta como ausente: `destination: PROXY_FUNCTION` (una constante) y el ternario del rewrite de `/api` no pasaban. Ahora los valores del objeto son literales y el rewrite de `/api` sale de `apiRewrite()`, una llamada que el build ejecuta. El JSON compilado es el mismo que antes.
