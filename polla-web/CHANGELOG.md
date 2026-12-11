@@ -15,6 +15,13 @@ All notable changes to the Polla Web workspace are documented in this file.
 - **jsPDF con el navegador ocioso** (`features/bets/usePollaTicketPrinter.ts`): el chunk de PDF se baja con `requestIdleCallback` (respaldo `setTimeout` de 2 s) al montar la pantalla, salvo para el Súper, que no imprime. Al cargar la jugada, el ticket ya no espera la descarga.
 - Antes de armar el PDF se cede el hilo (`lib/yieldToMain.ts`, nuevo): primero se pinta lo que dejó la carga (formulario limpio, último ticket).
 
+#### `/cuenta-corriente`
+- **ZIP de liquidaciones por partes** (`lib/liquidationZip.ts`): `zipSync` comprimía todo en una sola tarea larga y la página no respondía hasta el final. Ahora `zipFiles` usa el `Zip` en streaming de fflate con un archivo por tarea, cediendo el hilo entre uno y otro. Las imágenes (`.png`, `.jpg`, `.webp`) van sin recomprimir (`ZipPassThrough`): ya vienen comprimidas y recomprimirlas solo gastaba CPU.
+- **"Pollas a liquidar" precargada al arrancar** (`lib/routeData.ts`, `lib/startAuthBoot.ts`): el LCP de la pantalla es el título de la primera card (`EditionAccountsView.tsx`, 5.9 s), que esperaba a que la página montara para pedir la lista. Para dueño, capitalista y superadmin, el arranque pide la lista pendiente, la primera página de las liquidadas y los catálogos apenas la sesión responde. `prefetchRouteData` recibe el rol: el pasador y el admin ven otra pantalla.
+- `hooks/fetchs/usePollaData.ts`: `pendingEditionAccountsQueryOptions` y `doneEditionAccountsQueryOptions` (nuevas), con la misma clave para el hook y la precarga. `usePendingEditionAccounts` (nuevo) reemplaza a `useEditionAccountList` en la vista; `useDoneEditionAccounts` recibe la organización en lugar de los params.
+- **Sin cambios**: el PDF de tickets de la edición (`ShareTicketsPdfButton.tsx`) sigue en una sola tarea, porque es una única llamada de `autoTable` y partirla cambia el armado de páginas. La salida es generarlo en un worker; queda pendiente.
+- **Tests**: imágenes sin recomprimir en `src/__tests__/current-account/liquidation-zip.test.ts`.
+
 ### Fixed - 2026-12-09 (proxy, fase 5)
 
 - **`vercel.ts`**: igual que en web, el deploy fallaba al crearse con "`rewrites[0]` missing required property `destination`" porque Vercel valida `config` sin ejecutarlo y `destination: PROXY_FUNCTION` no es literal. Valores literales y el rewrite de `/api` en `apiRewrite()`. Test nuevo en `src/__tests__/vercel-config.test.ts` que recorre el AST y exige literales o llamadas.

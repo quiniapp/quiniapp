@@ -6,6 +6,7 @@ import {
   zipRootFolder,
 } from '@helper/functions/liquidationZip';
 import { groupLiquidationLabel } from '@/lib/groupLiquidation';
+import { yieldToMain } from './yieldToMain';
 
 /**
  * Reglas del ZIP de liquidaciones de la Polla: nombres con fecha, carpetas por
@@ -135,14 +136,40 @@ export const liquidationZipEntries = <T extends LiquidationZipSheet>(items: T[],
     root
   ).map(({ path, item }) => ({ path, item: item.sheet }));
 
+/** Formatos que ya vienen comprimidos: van al ZIP tal cual (volver a comprimirlos solo gasta CPU). */
+const ALREADY_COMPRESSED = /\.(png|jpe?g|webp|zip)$/i;
+
 /**
  * Arma el ZIP comprimido (el PDF de jsPDF sale sin comprimir); fflate se carga
  * recién acá. Las rutas tienen que ser únicas (`liquidationZipEntries`).
+ *
+ * Un archivo por tarea, cediendo el hilo entre uno y otro: antes `zipSync`
+ * comprimía todo en una sola tarea larga y la página no respondía hasta el final.
+ * Las imágenes no se recomprimen.
  */
 export const zipFiles = async (files: { path: string; data: Uint8Array }[]) => {
-  const { zipSync } = await import('fflate');
-  const out = zipSync(Object.fromEntries(files.map((f) => [f.path, f.data])), { level: 6 });
-  return new Blob([out], { type: 'application/zip' });
+  const { Zip, ZipDeflate, ZipPassThrough } = await import('fflate');
+  // fflate emite trozos sobre un ArrayBuffer común (nunca SharedArrayBuffer), que es lo que pide Blob.
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  const state: { error: Error | null } = { error: null };
+  const zip = new Zip((err, chunk) => {
+    if (err) state.error = err;
+    else chunks.push(chunk as Uint8Array<ArrayBuffer>);
+  });
+
+  for (const [index, file] of files.entries()) {
+    if (index > 0) await yieldToMain();
+    const entry = ALREADY_COMPRESSED.test(file.path)
+      ? new ZipPassThrough(file.path)
+      : new ZipDeflate(file.path, { level: 6 });
+    zip.add(entry);
+    entry.push(file.data, true);
+    if (state.error) throw state.error;
+  }
+  zip.end();
+  if (state.error) throw state.error;
+
+  return new Blob(chunks, { type: 'application/zip' });
 };
 
 /**

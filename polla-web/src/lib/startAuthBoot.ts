@@ -44,7 +44,9 @@ export function startAuthBoot(): void {
       // Con la contraseña inicial la app manda a cambiarla: nada que precargar.
       if (!user || user.password_reset_required) return;
       const route = resolveRoute(location.pathname, user.user_type);
-      routeData?.then((m) => m.prefetchRouteData(route, user.polla_organization_id)).catch(noop);
+      routeData
+        ?.then((m) => m.prefetchRouteData(route, user.polla_organization_id, user.user_type))
+        .catch(noop);
     })
     .catch(noop);
 }
