@@ -15,6 +15,9 @@ All notable changes to the Web workspace are documented in this file.
 - **Sin cambio**: `lib/fetchAllPages.ts` sigue secuencial. El plan proponía pedir las páginas en paralelo, pero el listado es keyset: cada página necesita el cursor de la anterior.
 - **Tests**: `src/__tests__/current-account-latest.test.ts` (respuesta nueva, API vieja con error o sin `date`, falla de las dos, grupo del ADMIN).
 
+#### `/terminal-ticket`
+- **Fecha por defecto en `TerminalTicketProvider`**: sin `?date=` la fecha es hoy. Se va el efecto de `form-header-filter.tsx` que al montar escribía hoy en la URL: la tabla pedía los tickets dos veces (sin fecha y con hoy) y el historial sumaba una entrada. Cambio menor: si la URL ya trae una fecha (recarga, volver atrás), se respeta en lugar de volver a hoy.
+
 ### Fixed - 2026-12-09 (proxy, fase 5)
 
 - **`vercel.ts`**: los deploys de `perf/fase5-proxy` fallaban al crearse, antes del build, con "`rewrites[0]` missing required property `destination`". Vercel valida `config` sin ejecutar el archivo y un valor que no es literal cuenta como ausente: `destination: PROXY_FUNCTION` (una constante) y el ternario del rewrite de `/api` no pasaban. Ahora los valores del objeto son literales y el rewrite de `/api` sale de `apiRewrite()`, una llamada que el build ejecuta. El JSON compilado es el mismo que antes.
