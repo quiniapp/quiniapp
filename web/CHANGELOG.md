@@ -18,6 +18,10 @@ All notable changes to the Web workspace are documented in this file.
 #### `/terminal-ticket`
 - **Fecha por defecto en `TerminalTicketProvider`**: sin `?date=` la fecha es hoy. Se va el efecto de `form-header-filter.tsx` que al montar escribía hoy en la URL: la tabla pedía los tickets dos veces (sin fecha y con hoy) y el historial sumaba una entrada. Cambio menor: si la URL ya trae una fecha (recarga, volver atrás), se respeta en lugar de volver a hoy.
 
+#### `/plays-and-hits`
+- **Una sola variante** (`features/plays-and-hits/plays-and-hits-table.tsx`): la tabla de desktop y las tarjetas de mobile se renderizaban siempre y CSS ocultaba una; ahora se monta solo la del viewport (`useIsMobile`). La mitad de nodos por página cargada (INP mobile 400 ms en p75), y el disparador del scroll infinito ya no se engancha también en la variante oculta. Las filas ya estaban memoizadas.
+- **`content-visibility: auto`** en las tarjetas mobile, con el alto reservado de 236 px: el navegador no pinta las que están fuera de pantalla.
+
 ### Fixed - 2026-12-09 (proxy, fase 5)
 
 - **`vercel.ts`**: los deploys de `perf/fase5-proxy` fallaban al crearse, antes del build, con "`rewrites[0]` missing required property `destination`". Vercel valida `config` sin ejecutar el archivo y un valor que no es literal cuenta como ausente: `destination: PROXY_FUNCTION` (una constante) y el ternario del rewrite de `/api` no pasaban. Ahora los valores del objeto son literales y el rewrite de `/api` sale de `apiRewrite()`, una llamada que el build ejecuta. El JSON compilado es el mismo que antes.

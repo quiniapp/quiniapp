@@ -19,6 +19,7 @@ import { betTypeAndPlaceLabel } from '@helper/functions/betTypeDictionary';
 import { formatBetNumber } from '@helper/functions/formatBetNumber';
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 type Props = {
   onTotalsUpdate?: (totalAmount?: number, totalPrize?: number) => void;
@@ -31,6 +32,9 @@ const currency = (n?: number | string) =>
 
 const PlaysAndHitsTable: React.FC<Props> = ({ onTotalsUpdate }) => {
   const [searchParams] = useSearchParams();
+  // Una sola variante en el DOM: antes se renderizaban la tabla y las tarjetas y CSS ocultaba
+  // una, con el doble de nodos por página cargada (INP mobile).
+  const isMobile = useIsMobile();
   const schedule_id = searchParams.get('schedule_id');
   const date = searchParams.get('date');
   const lottery_id = searchParams.get('lottery_id');
@@ -100,107 +104,111 @@ const PlaysAndHitsTable: React.FC<Props> = ({ onTotalsUpdate }) => {
       aria-busy={isLoading}
     >
       {/* ===== DESKTOP/TABLET ===== */}
-      <div className="hidden md:block overflow-x-auto w-full">
-        <Table className="w-full min-w-[900px]">
-          <TableCaption className={!isLoading && !bets?.length ? '' : 'hidden'}>
-            No se encontraron jugadas
-          </TableCaption>
+      {!isMobile && (
+        <div className="overflow-x-auto w-full">
+          <Table className="w-full min-w-[900px]">
+            <TableCaption className={!isLoading && !bets?.length ? '' : 'hidden'}>
+              No se encontraron jugadas
+            </TableCaption>
 
-          <TableHeader className="sticky top-0 bg-background z-10">
-            <TableRow className="bg-[#06081322] h-11">
-              <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
-                Jugada
-              </TableHead>
-              <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
-                Monto
-              </TableHead>
-              <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
-                Tipo
-              </TableHead>
-              <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
-                Turno
-              </TableHead>
-              <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
-                Quiniela
-              </TableHead>
-              <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
-                Aciertos
-              </TableHead>
-              <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
-                $ Aciertos
-              </TableHead>
-              <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base font-semibold">
-                Ticket
-              </TableHead>
-              <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
-                Usuario
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isLoading && <SkeletonRowsDesktop />}
-            {bets?.map((bet: IBetEntityFront, index: number) => (
-              <BetRowDesktop
-                key={bet?.bet_id ?? `row-${index}`}
-                bet={bet}
-                triggerRef={index === triggerIndex ? setTriggerRef : undefined}
-              />
-            ))}
-
-            {isFetchingNextPage && (
-              <TableRow>
-                <TableCell colSpan={9} className="text-center p-4">
-                  <div className="flex items-center justify-center">
-                    <Loader2 className="w-5 h-5 animate-spin text-primary mr-2" />
-                    <span className="text-sm text-muted-foreground">Cargando más jugadas...</span>
-                  </div>
-                </TableCell>
+            <TableHeader className="sticky top-0 bg-background z-10">
+              <TableRow className="bg-[#06081322] h-11">
+                <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
+                  Jugada
+                </TableHead>
+                <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
+                  Monto
+                </TableHead>
+                <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
+                  Tipo
+                </TableHead>
+                <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
+                  Turno
+                </TableHead>
+                <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
+                  Quiniela
+                </TableHead>
+                <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
+                  Aciertos
+                </TableHead>
+                <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
+                  $ Aciertos
+                </TableHead>
+                <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base font-semibold">
+                  Ticket
+                </TableHead>
+                <TableHead className="px-2 sm:px-3 whitespace-nowrap text-sm md:text-base">
+                  Usuario
+                </TableHead>
               </TableRow>
-            )}
+            </TableHeader>
+            <TableBody>
+              {isLoading && <SkeletonRowsDesktop />}
+              {bets?.map((bet: IBetEntityFront, index: number) => (
+                <BetRowDesktop
+                  key={bet?.bet_id ?? `row-${index}`}
+                  bet={bet}
+                  triggerRef={index === triggerIndex ? setTriggerRef : undefined}
+                />
+              ))}
 
-            {!hasNextPage && bets.length > 0 && (
-              <TableRow>
-                <TableCell colSpan={9} className="text-center p-4">
-                  <span className="text-sm text-muted-foreground">
-                    No hay más jugadas ({bets.length} total)
-                  </span>
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
+              {isFetchingNextPage && (
+                <TableRow>
+                  <TableCell colSpan={9} className="text-center p-4">
+                    <div className="flex items-center justify-center">
+                      <Loader2 className="w-5 h-5 animate-spin text-primary mr-2" />
+                      <span className="text-sm text-muted-foreground">Cargando más jugadas...</span>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              )}
+
+              {!hasNextPage && bets.length > 0 && (
+                <TableRow>
+                  <TableCell colSpan={9} className="text-center p-4">
+                    <span className="text-sm text-muted-foreground">
+                      No hay más jugadas ({bets.length} total)
+                    </span>
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      )}
 
       {/* ===== MOBILE ===== */}
-      <div className="md:hidden space-y-3 p-2">
-        {isLoading && <SkeletonCardsMobile />}
-        {!isLoading && (!bets || bets.length === 0) && (
-          <p className="text-center text-sm text-muted-foreground">No se encontraron jugadas</p>
-        )}
+      {isMobile && (
+        <div className="space-y-3 p-2">
+          {isLoading && <SkeletonCardsMobile />}
+          {!isLoading && (!bets || bets.length === 0) && (
+            <p className="text-center text-sm text-muted-foreground">No se encontraron jugadas</p>
+          )}
 
-        {bets?.map((bet, index) => (
-          <BetRowMobile
-            key={bet?.bet_id ?? `row-mobile-${index}`}
-            bet={bet}
-            triggerRef={index === triggerIndex ? setTriggerRef : undefined}
-          />
-        ))}
+          {bets?.map((bet, index) => (
+            <BetRowMobile
+              key={bet?.bet_id ?? `row-mobile-${index}`}
+              bet={bet}
+              triggerRef={index === triggerIndex ? setTriggerRef : undefined}
+            />
+          ))}
 
-        {isFetchingNextPage && (
-          <div className="flex items-center justify-center p-4">
-            <Loader2 className="w-5 h-5 animate-spin text-primary mr-2" />
-            <span className="text-sm text-muted-foreground">Cargando más jugadas...</span>
-          </div>
-        )}
+          {isFetchingNextPage && (
+            <div className="flex items-center justify-center p-4">
+              <Loader2 className="w-5 h-5 animate-spin text-primary mr-2" />
+              <span className="text-sm text-muted-foreground">Cargando más jugadas...</span>
+            </div>
+          )}
 
-        {!hasNextPage && bets.length > 0 && (
-          <div className="flex items-center justify-center p-4">
-            <span className="text-sm text-muted-foreground">
-              No hay más jugadas ({bets.length} total)
-            </span>
-          </div>
-        )}
-      </div>
+          {!hasNextPage && bets.length > 0 && (
+            <div className="flex items-center justify-center p-4">
+              <span className="text-sm text-muted-foreground">
+                No hay más jugadas ({bets.length} total)
+              </span>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -354,7 +362,9 @@ const BetRowMobile = memo<{
     return (
       <div
         ref={triggerRef}
-        className="rounded-xl border border-white/10 bg-[#0d1124] p-4 text-white shadow-sm"
+        // content-visibility: el navegador no pinta las tarjetas fuera de pantalla; el alto
+        // reservado (236px, el de SkeletonCardsMobile) mantiene estable la barra de scroll.
+        className="rounded-xl border border-white/10 bg-[#0d1124] p-4 text-white shadow-sm [content-visibility:auto] [contain-intrinsic-size:auto_236px]"
       >
         <div className="flex justify-between items-start mb-3 pb-3 border-b border-white/10">
           <div>
