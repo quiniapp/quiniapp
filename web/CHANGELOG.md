@@ -4,6 +4,17 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-11 (por página, fase 7 del plan de rendimiento)
+
+#### `/current-account`
+- **Fecha y cuentas en un solo viaje**: sin `?date=` en la URL, la página pedía `GET /current-account/latest-date` (~1,2 s en p75) y recién con esa fecha las cuentas. Ahora pide `GET /current-account?date=latest` y la API devuelve la fecha más reciente junto con sus cuentas. Las cuentas quedan en la caché de la tabla (`currentAccountKey`) y la tabla arranca sin volver a pedirlas.
+  - `hooks/fetchs/current-account/fetchLatestCurrentAccount.ts` (nuevo) reemplaza a `useGetCurrentAccountLatestDate.ts`. Si la API todavía no soporta `date=latest` (responde error o no trae `date`), usa `/latest-date` como antes: el orden de despliegue de Railway y Vercel no importa.
+  - `features/current-account/useCurrentAccountDate.ts` recibe el grupo (para guardar las cuentas en la clave correcta) y un `enabled`.
+- **Pasador sin espera**: el pasador ya no espera la fecha; su tabla pide `/current-account/:id` sin fecha, que devuelve su última cuenta liquidada (la misma que antes resolvía `/latest-date`). El selector de fecha muestra la de esa cuenta.
+- **Grupo del ADMIN de grupo sin efecto**: `components/filter-section` escribía `group_id` en la URL con un efecto, y las cuentas se pedían dos veces (sin grupo y con grupo). `features/current-account/groupScope.ts` (nuevo, `scopedGroupId` / `useCurrentAccountGroupId`) lo deriva en el render; lo usan el filtro, `components/settlement-payroll-table`, `components/modals/GenerateLiquitationModal.tsx` y la página.
+- **Sin cambio**: `lib/fetchAllPages.ts` sigue secuencial. El plan proponía pedir las páginas en paralelo, pero el listado es keyset: cada página necesita el cursor de la anterior.
+- **Tests**: `src/__tests__/current-account-latest.test.ts` (respuesta nueva, API vieja con error o sin `date`, falla de las dos, grupo del ADMIN).
+
 ### Fixed - 2026-12-09 (proxy, fase 5)
 
 - **`vercel.ts`**: los deploys de `perf/fase5-proxy` fallaban al crearse, antes del build, con "`rewrites[0]` missing required property `destination`". Vercel valida `config` sin ejecutar el archivo y un valor que no es literal cuenta como ausente: `destination: PROXY_FUNCTION` (una constante) y el ternario del rewrite de `/api` no pasaban. Ahora los valores del objeto son literales y el rewrite de `/api` sale de `apiRewrite()`, una llamada que el build ejecuta. El JSON compilado es el mismo que antes.
