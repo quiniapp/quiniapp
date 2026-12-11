@@ -4,6 +4,13 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-11 (por página, fase 7 del plan de rendimiento)
+
+#### `/jugadas` (y Administrar jugadas, Ventas, Premios)
+- **Edición sin esperar a la URL** (`features/bets/useBetsEdition.ts`, `lib/editionSelect.ts`): sin `polla_edition_id` en la URL, la pantalla esperaba a que un efecto escribiera la edición preferida y al render siguiente para pedir jugadas y ganadores. `effectiveEditionId` (nuevo) devuelve la de la URL o la preferida de lo cargado, y las queries arrancan en el mismo render en que llegan las ediciones. El efecto sigue dejándola en la URL.
+- **`features/bets/BetsList.tsx`**: se monta solo la variante del viewport (`hooks/useMediaQuery.ts`, nuevo: `useIsDesktop`, breakpoint `md`); antes se renderizaban las tarjetas y la planilla y CSS ocultaba una. Filas memoizadas (`BetCard`, `BetRow`): cargar otra página no re-renderiza las que ya estaban.
+- **Tests**: `effectiveEditionId` en `src/__tests__/bets/edition-select.test.ts`.
+
 ### Fixed - 2026-12-09 (proxy, fase 5)
 
 - **`vercel.ts`**: igual que en web, el deploy fallaba al crearse con "`rewrites[0]` missing required property `destination`" porque Vercel valida `config` sin ejecutarlo y `destination: PROXY_FUNCTION` no es literal. Valores literales y el rewrite de `/api` en `apiRewrite()`. Test nuevo en `src/__tests__/vercel-config.test.ts` que recorre el AST y exige literales o llamadas.

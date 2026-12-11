@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { POLLA_EDITION_STATUS } from '@helper/polla/types/game.type';
-import { missingIds, preferredEdition, shouldLoadMore, uniqueById } from '@/lib/editionSelect';
+import {
+  effectiveEditionId,
+  missingIds,
+  preferredEdition,
+  shouldLoadMore,
+  uniqueById,
+} from '@/lib/editionSelect';
 
 describe('shouldLoadMore', () => {
   it('pide más cuando el scroll llega al final', () => {
@@ -63,5 +69,24 @@ describe('missingIds', () => {
 
   it('si se conocen todas, no pide nada', () => {
     expect(missingIds(['a'], () => true)).toEqual([]);
+  });
+});
+
+describe('effectiveEditionId', () => {
+  const editions = [
+    { polla_edition_id: 'fin', status: POLLA_EDITION_STATUS.FINISHED },
+    { polla_edition_id: 'act', status: POLLA_EDITION_STATUS.ACTIVE },
+  ];
+
+  it('la de la URL gana', () => {
+    expect(effectiveEditionId('fin', editions)).toBe('fin');
+  });
+
+  it('sin URL, la preferida de lo cargado (la primera activa)', () => {
+    expect(effectiveEditionId('', editions)).toBe('act');
+  });
+
+  it('sin URL ni ediciones cargadas, vacío', () => {
+    expect(effectiveEditionId('', [])).toBe('');
   });
 });
