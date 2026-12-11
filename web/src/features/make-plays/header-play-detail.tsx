@@ -21,20 +21,15 @@ import {
 } from '@/components/ui/select';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGetTicketsNumber } from '@/hooks/fetchs/tickets/useGetTicketNumber';
-import { usePlayDetails } from './context/MakePlaysContext';
+import { useMakePlaysActions, useMakePlaysCashier } from './context/MakePlaysContext';
 
 // 👇 Lazy import del modal (se carga sólo cuando se renderiza)
 const RepeatTicketModal = React.lazy(() => import('@/components/modals/repeat-ticket-modal.tsx'));
 
 const HeaderPlayDetail = () => {
-  const {
-    cashier,
-    userNumber,
-    setUserNumber,
-    handleRecreateBet,
-    handleEditTicket,
-    setTicketToShare,
-  } = usePlayDetails();
+  const { cashier, userNumber } = useMakePlaysCashier();
+  const { setUserNumber, handleRecreateBet, handleEditTicket, setTicketToShare } =
+    useMakePlaysActions();
   const [selectedValue, setSelectedValue] = useState<string>('');
   const { role } = useAuth();
 

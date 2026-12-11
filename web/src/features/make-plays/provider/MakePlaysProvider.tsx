@@ -3,7 +3,7 @@ import { ILotteryEntityFront } from '@helper/types/lottery.type';
 import { IScheduleEntityFront } from '@helper/types/schedule.type';
 import { IUserEntityFront, USER_TYPE } from '@helper/types/user.type';
 import dayjs from 'dayjs';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useSearchParams } from 'react-router-dom';
 import { dateRegex } from '@helper/functions/dateRegex';
@@ -16,8 +16,20 @@ import { useEditTicket } from '@/hooks/mutations/tickets/useEditTicket';
 import { useCreateTicket } from '@/hooks/mutations/tickets/useTicket';
 import { useClockFunctions } from '@/providers/ClockProvider';
 
-import { MakePlaysContext, MakePlaysContextType } from '../context/MakePlaysContext';
-
+import {
+  MakePlaysActionsContext,
+  MakePlaysCashierContext,
+  MakePlaysGateContext,
+  MakePlaysModalsContext,
+  MakePlaysSelectionContext,
+  MakePlaysTicketContext,
+  type MakePlaysActions,
+  type MakePlaysCashier,
+  type MakePlaysGate,
+  type MakePlaysModals,
+  type MakePlaysSelection,
+  type MakePlaysTicket,
+} from '../context/MakePlaysContext';
 
 export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const { user } = useAuth();
@@ -98,54 +110,66 @@ export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children 
   const computeTotal = useCallback((list: IBetTable[]) => {
     return list.reduce((acc, bet) => {
       const combos = bet.scheduleLottery.reduce((s, it) => s + it.lotteries.length, 0);
-      const amount = typeof bet.amount === 'string' ? parseFloat(bet.amount as any) : (bet.amount ?? 0);
+      const amount =
+        typeof bet.amount === 'string' ? parseFloat(bet.amount as any) : (bet.amount ?? 0);
       return acc + amount * combos;
     }, 0);
   }, []);
 
   // Detecta schedules cerrados o por cerrar (menos de 10 minutos) en las bets
-  const detectClosedSchedules = useCallback((betsToCheck: IBetTable[]): IScheduleEntityFront[] => {
-    const closedSchedulesSet = new Set<string>();
-    const closedSchedulesList: IScheduleEntityFront[] = [];
+  const detectClosedSchedules = useCallback(
+    (betsToCheck: IBetTable[]): IScheduleEntityFront[] => {
+      const closedSchedulesSet = new Set<string>();
+      const closedSchedulesList: IScheduleEntityFront[] = [];
 
-    betsToCheck.forEach((bet) => {
-      bet.scheduleLottery.forEach((sl) => {
-        // Si el schedule no está habilitado (cerrado o por cerrar)
-        if (!isScheduleEnabled(sl.schedule.time) && !closedSchedulesSet.has(sl.schedule.schedule_id)) {
-          closedSchedulesSet.add(sl.schedule.schedule_id);
-          closedSchedulesList.push(sl.schedule);
-        }
+      betsToCheck.forEach((bet) => {
+        bet.scheduleLottery.forEach((sl) => {
+          // Si el schedule no está habilitado (cerrado o por cerrar)
+          if (
+            !isScheduleEnabled(sl.schedule.time) &&
+            !closedSchedulesSet.has(sl.schedule.schedule_id)
+          ) {
+            closedSchedulesSet.add(sl.schedule.schedule_id);
+            closedSchedulesList.push(sl.schedule);
+          }
+        });
       });
-    });
 
-    return closedSchedulesList;
-  }, [isScheduleEnabled]);
+      return closedSchedulesList;
+    },
+    [isScheduleEnabled]
+  );
 
   // Limpia schedules cerrados de las bets y retorna las bets actualizadas
-  const cleanClosedSchedulesFromBets = useCallback((betsToClean: IBetTable[]): IBetTable[] => {
-    const cleanedBets: IBetTable[] = [];
+  const cleanClosedSchedulesFromBets = useCallback(
+    (betsToClean: IBetTable[]): IBetTable[] => {
+      const cleanedBets: IBetTable[] = [];
 
-    betsToClean.forEach((bet) => {
-      // Filtrar solo los scheduleLottery que tienen schedules habilitados
-      const validScheduleLottery = bet.scheduleLottery.filter((sl) =>
-        isScheduleEnabled(sl.schedule.time)
-      );
+      betsToClean.forEach((bet) => {
+        // Filtrar solo los scheduleLottery que tienen schedules habilitados
+        const validScheduleLottery = bet.scheduleLottery.filter((sl) =>
+          isScheduleEnabled(sl.schedule.time)
+        );
 
-      // Si quedan scheduleLottery válidos, agregar la bet con esos schedules
-      if (validScheduleLottery.length > 0) {
-        cleanedBets.push({
-          ...bet,
-          scheduleLottery: validScheduleLottery,
-        });
-      }
-    });
+        // Si quedan scheduleLottery válidos, agregar la bet con esos schedules
+        if (validScheduleLottery.length > 0) {
+          cleanedBets.push({
+            ...bet,
+            scheduleLottery: validScheduleLottery,
+          });
+        }
+      });
 
-    return cleanedBets;
-  }, [isScheduleEnabled]);
+      return cleanedBets;
+    },
+    [isScheduleEnabled]
+  );
 
   // Keep a ref to latest bets so the interval below doesn't need bets as a dep
   const betsRef = useRef(bets);
-  useEffect(() => { betsRef.current = bets; }, [bets]);
+  useEffect(() => {
+    betsRef.current = bets;
+  }, [bets]);
 
   // Mutex: prevents duplicate ticket creation from rapid double-clicks / Enter key.
   // useRef updates synchronously unlike useState, so the guard works within the same event.
@@ -173,7 +197,6 @@ export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children 
     return () => clearInterval(id);
   }, [user?.user_type, cleanClosedSchedulesFromBets, computeTotal]);
 
-
   const handleRecreateBet = useCallback(
     (values: IBetTable[]) => {
       setBets(values);
@@ -182,7 +205,7 @@ export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children 
       setTotalAmount(total);
       setSelectedIndexes([]);
       setIsEnabledCreateBet(true);
-      clientRequestIdRef.current = undefined;  // will be generated on next submit
+      clientRequestIdRef.current = undefined; // will be generated on next submit
     },
     [computeTotal]
   );
@@ -281,7 +304,16 @@ export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children 
         }
       );
     }
-  }, [bets, cashier, createTicket, editTicket, ticketId, user, detectClosedSchedules, getEffectiveDate]);
+  }, [
+    bets,
+    cashier,
+    createTicket,
+    editTicket,
+    ticketId,
+    user,
+    detectClosedSchedules,
+    getEffectiveDate,
+  ]);
 
   const handleEditTicket = useCallback((ticket_id: string) => {
     setTicketId(ticket_id);
@@ -303,7 +335,8 @@ export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children 
     let reduction = 0;
     const updatedBets = bets.filter((bet, idx) => {
       if (selectedIndexes.includes(idx)) {
-        reduction += bet.amount * bet.scheduleLottery.reduce((acc, s) => acc + s.lotteries.length, 0);
+        reduction +=
+          bet.amount * bet.scheduleLottery.reduce((acc, s) => acc + s.lotteries.length, 0);
         return false;
       }
       return true;
@@ -429,29 +462,35 @@ export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children 
   ]);
 
   const isEnabledCreateBetByAdmin = useMemo(
-    () => (user?.user_type !== USER_TYPE.CASHIER && !!cashier) || user?.user_type === USER_TYPE.CASHIER,
+    () =>
+      (user?.user_type !== USER_TYPE.CASHIER && !!cashier) || user?.user_type === USER_TYPE.CASHIER,
     [cashier, user?.user_type]
   );
 
-  const value: MakePlaysContextType = useMemo(
+  // Las acciones leen siempre la última versión de los handlers (que cambian con las jugadas)
+  // a través de este ref, para que el contexto de acciones no cambie nunca.
+  const handlersRef = useRef({
+    handleRecreateBet,
+    handleCreateBet,
+    handleEditTicket,
+    handleResetBets,
+    handleDeleteSelectedBets,
+    handleConfirmClosedSchedules,
+  });
+  useLayoutEffect(() => {
+    handlersRef.current = {
+      handleRecreateBet,
+      handleCreateBet,
+      handleEditTicket,
+      handleResetBets,
+      handleDeleteSelectedBets,
+      handleConfirmClosedSchedules,
+    };
+  });
+
+  const actions: MakePlaysActions = useMemo(
     () => ({
-      // state
-      ticketId,
-      totalAmount,
-      partialAmount,
-      bets,
-      cashier,
-      lotteries,
-      schedules,
-      selectedIndexes,
-      userNumber,
-      isEnabledCreateBet,
-      isPendingCreate,
-      isPendingEdit,
-      openDeleteModal,
-      openClosedSchedulesModal,
-      closedSchedules,
-      ticketToShare,
+      // Los setters de useState ya son estables.
       setBets,
       setTotalAmount,
       setPartialAmount,
@@ -459,47 +498,55 @@ export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children 
       setOpenClosedSchedulesModal,
       setClosedSchedules,
       setTicketToShare,
-      // derived
-      isEnabledCreateBetByAdmin,
-      // actions
       setUserNumber,
       setSelectedIndexes,
       setLotteries,
       setSchedules,
       setIsEnabledCreateBet,
-      handleRecreateBet,
-      handleCreateBet,
-      handleEditTicket,
-      handleResetBets,
-      handleDeleteSelectedBets,
-      handleConfirmClosedSchedules,
+      handleRecreateBet: (values) => handlersRef.current.handleRecreateBet(values),
+      handleCreateBet: () => handlersRef.current.handleCreateBet(),
+      handleEditTicket: (ticket_id) => handlersRef.current.handleEditTicket(ticket_id),
+      handleResetBets: () => handlersRef.current.handleResetBets(),
+      handleDeleteSelectedBets: () => handlersRef.current.handleDeleteSelectedBets(),
+      handleConfirmClosedSchedules: () => handlersRef.current.handleConfirmClosedSchedules(),
     }),
-    [
-      ticketId,
-      totalAmount,
-      partialAmount,
-      bets,
-      cashier,
-      lotteries,
-      schedules,
-      selectedIndexes,
-      userNumber,
-      isEnabledCreateBet,
-      isPendingCreate,
-      isPendingEdit,
-      openDeleteModal,
-      openClosedSchedulesModal,
-      closedSchedules,
-      ticketToShare,
-      isEnabledCreateBetByAdmin,
-      handleRecreateBet,
-      handleCreateBet,
-      handleEditTicket,
-      handleResetBets,
-      handleDeleteSelectedBets,
-      handleConfirmClosedSchedules,
-    ]
+    []
   );
 
-  return <MakePlaysContext.Provider value={value}>{children}</MakePlaysContext.Provider>;
+  const selection: MakePlaysSelection = useMemo(
+    () => ({ lotteries, schedules }),
+    [lotteries, schedules]
+  );
+  const cashierValue: MakePlaysCashier = useMemo(
+    () => ({ cashier, userNumber }),
+    [cashier, userNumber]
+  );
+  const ticket: MakePlaysTicket = useMemo(
+    () => ({ ticketId, bets, selectedIndexes, totalAmount, partialAmount }),
+    [ticketId, bets, selectedIndexes, totalAmount, partialAmount]
+  );
+  const gate: MakePlaysGate = useMemo(
+    () => ({ isEnabledCreateBet, isEnabledCreateBetByAdmin, isPendingCreate, isPendingEdit }),
+    [isEnabledCreateBet, isEnabledCreateBetByAdmin, isPendingCreate, isPendingEdit]
+  );
+  const modals: MakePlaysModals = useMemo(
+    () => ({ openDeleteModal, openClosedSchedulesModal, closedSchedules, ticketToShare }),
+    [openDeleteModal, openClosedSchedulesModal, closedSchedules, ticketToShare]
+  );
+
+  return (
+    <MakePlaysActionsContext.Provider value={actions}>
+      <MakePlaysSelectionContext.Provider value={selection}>
+        <MakePlaysCashierContext.Provider value={cashierValue}>
+          <MakePlaysTicketContext.Provider value={ticket}>
+            <MakePlaysGateContext.Provider value={gate}>
+              <MakePlaysModalsContext.Provider value={modals}>
+                {children}
+              </MakePlaysModalsContext.Provider>
+            </MakePlaysGateContext.Provider>
+          </MakePlaysTicketContext.Provider>
+        </MakePlaysCashierContext.Provider>
+      </MakePlaysSelectionContext.Provider>
+    </MakePlaysActionsContext.Provider>
+  );
 };
