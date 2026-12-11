@@ -22,6 +22,9 @@ All notable changes to the Polla Web workspace are documented in this file.
 - **Sin cambios**: el PDF de tickets de la edición (`ShareTicketsPdfButton.tsx`) sigue en una sola tarea, porque es una única llamada de `autoTable` y partirla cambia el armado de páginas. La salida es generarlo en un worker; queda pendiente.
 - **Tests**: imágenes sin recomprimir en `src/__tests__/current-account/liquidation-zip.test.ts`.
 
+#### "Salir"
+- **`components/layout/AppLayout.tsx`** (INP desktop de 504 ms): el botón pasa a "Saliendo…" (deshabilitado) y se cede el hilo antes de cerrar la sesión. Vaciar la caché re-renderiza toda la pantalla montada, y ese trabajo ya no entra en el INP del click.
+
 ### Fixed - 2026-12-09 (proxy, fase 5)
 
 - **`vercel.ts`**: igual que en web, el deploy fallaba al crearse con "`rewrites[0]` missing required property `destination`" porque Vercel valida `config` sin ejecutarlo y `destination: PROXY_FUNCTION` no es literal. Valores literales y el rewrite de `/api` en `apiRewrite()`. Test nuevo en `src/__tests__/vercel-config.test.ts` que recorre el AST y exige literales o llamadas.
