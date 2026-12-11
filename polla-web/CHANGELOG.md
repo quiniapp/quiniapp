@@ -11,6 +11,10 @@ All notable changes to the Polla Web workspace are documented in this file.
 - **`features/bets/BetsList.tsx`**: se monta solo la variante del viewport (`hooks/useMediaQuery.ts`, nuevo: `useIsDesktop`, breakpoint `md`); antes se renderizaban las tarjetas y la planilla y CSS ocultaba una. Filas memoizadas (`BetCard`, `BetRow`): cargar otra página no re-renderiza las que ya estaban.
 - **Tests**: `effectiveEditionId` en `src/__tests__/bets/edition-select.test.ts`.
 
+#### `/cargar-jugada` (y Administrar jugadas)
+- **jsPDF con el navegador ocioso** (`features/bets/usePollaTicketPrinter.ts`): el chunk de PDF se baja con `requestIdleCallback` (respaldo `setTimeout` de 2 s) al montar la pantalla, salvo para el Súper, que no imprime. Al cargar la jugada, el ticket ya no espera la descarga.
+- Antes de armar el PDF se cede el hilo (`lib/yieldToMain.ts`, nuevo): primero se pinta lo que dejó la carga (formulario limpio, último ticket).
+
 ### Fixed - 2026-12-09 (proxy, fase 5)
 
 - **`vercel.ts`**: igual que en web, el deploy fallaba al crearse con "`rewrites[0]` missing required property `destination`" porque Vercel valida `config` sin ejecutarlo y `destination: PROXY_FUNCTION` no es literal. Valores literales y el rewrite de `/api` en `apiRewrite()`. Test nuevo en `src/__tests__/vercel-config.test.ts` que recorre el AST y exige literales o llamadas.
