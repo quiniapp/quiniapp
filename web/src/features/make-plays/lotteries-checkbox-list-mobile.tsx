@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Flex } from '@/components/flex';
 import { ILotteryEntityFront } from '@helper/types/lottery.type';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -34,10 +34,6 @@ const LotteriesCheckboxListMobile = ({
     if (selectedCount === 1) return `${Array.from(checkedLotteries.values())[0].name}`;
     return `${selectedCount} seleccionadas`;
   }, [selectedCount, checkedLotteries]);
-
-  const toggle = (lot: ILotteryEntityFront) => {
-    setLotteries(lot);
-  };
 
   const clearAll = () => {
     Array.from(checkedLotteries.values()).forEach(setLotteries);
@@ -88,15 +84,13 @@ const LotteriesCheckboxListMobile = ({
         className="p-0"
         style={{ width: triggerW || undefined, maxWidth: '92vw' }}
       >
-        <Command>
+        {/* Sin buscador: shouldFilter={false} evita el filtrado y orden de cmdk al abrir. */}
+        <Command shouldFilter={false}>
           <CommandList className="max-h-80">
             <CommandGroup heading="Loterías">
               {/* Checkbox "Seleccionar todos" como primer elemento */}
               {lotteries.length > 0 && (
-                <CommandItem
-                  onSelect={handleSelectAll}
-                  className="text-base font-medium border-b"
-                >
+                <CommandItem onSelect={handleSelectAll} className="text-base font-medium border-b">
                   <Flex className="items-center gap-2">
                     <Checkbox
                       checked={allSelected}
@@ -106,25 +100,14 @@ const LotteriesCheckboxListMobile = ({
                   </Flex>
                 </CommandItem>
               )}
-              {lotteries.map((lot) => {
-                const checked = checkedLotteries.has(lot.lottery_id);
-                return (
-                  <CommandItem
-                    key={lot.lottery_id}
-                    value={lot.name}
-                    onSelect={() => toggle(lot)}
-                    className="text-base"
-                  >
-                    <Flex className="items-center gap-2">
-                      <Checkbox
-                        checked={checked}
-                        className="h-4 w-4 rounded-[4px] pointer-events-none"
-                      />
-                      <span className="text-base">{lot.name}</span>
-                    </Flex>
-                  </CommandItem>
-                );
-              })}
+              {lotteries.map((lot) => (
+                <LotteryOption
+                  key={lot.lottery_id}
+                  lottery={lot}
+                  checked={checkedLotteries.has(lot.lottery_id)}
+                  onToggle={setLotteries}
+                />
+              ))}
             </CommandGroup>
           </CommandList>
 
@@ -152,5 +135,25 @@ const LotteriesCheckboxListMobile = ({
     </Popover>
   );
 };
+
+/** Memoizada: tildar una lotería re-renderiza solo esa opción. */
+const LotteryOption = memo(function LotteryOption({
+  lottery,
+  checked,
+  onToggle,
+}: {
+  lottery: ILotteryEntityFront;
+  checked: boolean;
+  onToggle: (lottery: ILotteryEntityFront) => void;
+}) {
+  return (
+    <CommandItem value={lottery.name} onSelect={() => onToggle(lottery)} className="text-base">
+      <Flex className="items-center gap-2">
+        <Checkbox checked={checked} className="h-4 w-4 rounded-[4px] pointer-events-none" />
+        <span className="text-base">{lottery.name}</span>
+      </Flex>
+    </CommandItem>
+  );
+});
 
 export default LotteriesCheckboxListMobile;

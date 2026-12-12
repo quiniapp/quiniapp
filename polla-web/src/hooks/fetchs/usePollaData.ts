@@ -438,14 +438,41 @@ export const useEditionAccountList = (params: QueryParams = {}) =>
     params
   );
 
+/** "Pollas a liquidar" casi siempre son pocas: se traen de una (hasta 200). */
+const PENDING_EDITION_ACCOUNTS_LIMIT = 200;
+
+/**
+ * "Pollas a liquidar" de la cuenta corriente por edición. Factory aparte: el
+ * arranque la precarga (`lib/routeData.ts`) con la misma clave que el hook.
+ */
+export const pendingEditionAccountsQueryOptions = (organizationId?: string) =>
+  apiQueryOptions<PollaPage<IPollaEditionAccountListItem>>(
+    ['edition-account', 'list'],
+    BACKEND_ROUTES.editionAccount.base,
+    {
+      polla_organization_id: organizationId,
+      status: 'pending',
+      limit: PENDING_EDITION_ACCOUNTS_LIMIT,
+    }
+  );
+
+export const usePendingEditionAccounts = (organizationId?: string) =>
+  useQuery({
+    ...pendingEditionAccountsQueryOptions(organizationId),
+    placeholderData: keepPreviousData,
+  });
+
 /** "Liquidaciones realizadas": de a 20, con scroll infinito. */
-export const useDoneEditionAccounts = (params: QueryParams = {}) =>
-  useApiInfiniteQuery<IPollaEditionAccountListItem>(
+export const doneEditionAccountsQueryOptions = (organizationId?: string) =>
+  apiInfiniteQueryOptions<IPollaEditionAccountListItem>(
     ['edition-account', 'list', 'done'],
     BACKEND_ROUTES.editionAccount.base,
-    { ...params, status: 'done' },
-    { limit: 20 }
+    { polla_organization_id: organizationId, status: 'done' },
+    20
   );
+
+export const useDoneEditionAccounts = (organizationId?: string) =>
+  useInfiniteQuery(doneEditionAccountsQueryOptions(organizationId));
 
 /** La cuenta en vivo de cada pasador de la edición. */
 export const useEditionAccounts = (editionId: string | null, params: QueryParams = {}) =>

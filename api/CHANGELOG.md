@@ -10,6 +10,11 @@ All notable changes to the API workspace are documented in this file.
 
 > **Despliegue (bloqueo de usuarios):** sin migración. Desplegar la API antes que la web: el botón Bloquear llama a una ruta nueva (`PUT /user/:id/disabled`) y una API vieja responde 404. La API nueva tiene que llegar a todas las instancias (Railway y Render), porque solo el middleware nuevo revisa `disabled`.
 
+### Added - 2026-12-11 (Cta Cte en un viaje, fase 7 del plan de rendimiento)
+
+- **`GET /current-account?date=latest`** (`src/current-account/route/current-account.route.ts`): devuelve `{ date, currentAccount }` con la fecha más reciente del alcance del rol (la misma que `GET /latest-date`) y sus cuentas, con los mismos filtros de grupo. Sin cuentas corrientes: `{ date: null, currentAccount: [] }`. El front ya no espera `/latest-date` para pedir las cuentas. Aditivo: sin `date=latest` la respuesta no cambia, y `/latest-date` sigue.
+- **`CurrentAccountController.getLatestCurrentAccountsHandler`**: arma esa respuesta con `getLatestCurrentAccountDateHandler` + `getAllCurrentAccountNetworkHandler`. Test: `src/current-account/controller/current-account.controller.latest.test.ts`.
+
 ### Changed - 2026-12-07 (refresh y login más rápidos, fase 1b del plan de rendimiento)
 
 Revisión pendiente antes de mergear: toca el manejo del refresh token.

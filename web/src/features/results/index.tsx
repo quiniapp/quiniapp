@@ -1,4 +1,4 @@
-import React, { Suspense, memo, useCallback } from 'react';
+import React, { Suspense, memo, startTransition, useCallback, useState } from 'react';
 import { PencilIcon, SaveIcon, TrashIcon } from 'lucide-react';
 
 import Box from '@/components/box';
@@ -23,6 +23,7 @@ const ResultsContent = () => {
   const { role } = useAuth();
   const {
     results,
+    resultsVersion,
     setResults,
     selectedSchedule,
     selectedLottery,
@@ -75,9 +76,11 @@ const ResultsContent = () => {
             <Box className="grid grid-flow-col grid-rows-10 sm:grid-rows-5 gap-1 md:gap-2  p-1 xl:p-2 2xl:p-4 justify-between bg-card rounded h-full">
               {results.map((value, i) => (
                 <ResultInput
-                  key={i}
+                  // Con la versión en la key, un reemplazo de resultados (fetch o limpieza)
+                  // remonta las celdas con su valor inicial nuevo.
+                  key={`${resultsVersion}-${i}`}
                   index={i}
-                  value={value}
+                  initialValue={value}
                   onEdit={onEdit}
                   setResults={setResults}
                   inputRefs={inputRefs}
@@ -138,21 +141,32 @@ const ResultsContent = () => {
   );
 };
 
+/**
+ * Celda con su propio estado: cada tecla re-renderiza solo esta celda y la copia en los
+ * resultados del provider va en una transición, que no bloquea la pintura. Antes cada tecla
+ * re-renderizaba la página entera (turnos, quinielas, modales) antes de pintar: INP desktop
+ * de hasta 544 ms en estos inputs.
+ */
 const ResultInput = memo<{
   index: number;
-  value: string;
+  initialValue: string;
   onEdit: boolean;
   setResults: React.Dispatch<React.SetStateAction<string[]>>;
   inputRefs: React.MutableRefObject<(HTMLInputElement | null)[]>;
   resultsLength: number;
-}>(function ResultInput({ index, value, onEdit, setResults, inputRefs, resultsLength }) {
+}>(function ResultInput({ index, initialValue, onEdit, setResults, inputRefs, resultsLength }) {
+  const [value, setValue] = useState(initialValue);
+
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const numericValue = e.target.value.replace(/[^0-9]/g, '');
-      setResults((prev) => {
-        const newResults = [...prev];
-        newResults[index] = numericValue;
-        return newResults;
+      setValue(numericValue);
+      startTransition(() => {
+        setResults((prev) => {
+          const newResults = [...prev];
+          newResults[index] = numericValue;
+          return newResults;
+        });
       });
     },
     [index, setResults]

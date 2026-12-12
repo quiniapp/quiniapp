@@ -3,7 +3,7 @@ import dayjs from 'dayjs';
 import { IPollaEditionAccountListItem, pollaEditionTitle } from '@helper/polla/types/game.type';
 import { useAuth } from '@/providers/AuthContext';
 import { useDrawCatalogs } from '@/hooks/fetchs/useCatalogs';
-import { useDoneEditionAccounts, useEditionAccountList } from '@/hooks/fetchs/usePollaData';
+import { useDoneEditionAccounts, usePendingEditionAccounts } from '@/hooks/fetchs/usePollaData';
 import { flattenPages } from '@/hooks/useApi';
 import { EmptyState, ErrorState, LoadingState } from '@/components/PageHeader';
 import { InfiniteList } from '@/components/InfiniteList';
@@ -12,9 +12,6 @@ import { owedSummary } from '../format';
 import { EditionAccountDetail } from './EditionAccountDetail';
 
 const fmtDate = (value: string) => dayjs(value).format('DD/MM/YYYY');
-
-/** "Pollas a liquidar" casi siempre son pocas: se traen de una (hasta 200). */
-const PENDING_LIMIT = 200;
 
 const EditionCard = ({
   item,
@@ -62,10 +59,9 @@ const EditionCard = ({
 export const EditionAccountsView = () => {
   const { organizationId } = useAuth();
   const catalogs = useDrawCatalogs(organizationId);
-  const scope = { polla_organization_id: organizationId ?? undefined };
 
-  const pending = useEditionAccountList({ ...scope, status: 'pending', limit: PENDING_LIMIT });
-  const done = useDoneEditionAccounts(scope);
+  const pending = usePendingEditionAccounts(organizationId ?? undefined);
+  const done = useDoneEditionAccounts(organizationId ?? undefined);
   const { rows: doneRows, totalCount: doneTotal } = flattenPages(done.data?.pages);
   const pendingRows = pending.data?.data ?? [];
 

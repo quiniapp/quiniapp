@@ -106,7 +106,8 @@ const SchedulesCheckboxListDesktop = ({
       className="w-full"
       headerAction={selectAllCheckbox}
     >
-      <Box className="grid grid-flow-col grid-rows-3 gap-x-6 gap-y-2 w-fit">
+      {/* min-h: el alto de las 3 filas desde antes de que lleguen los turnos (CLS). */}
+      <Box className="grid grid-flow-col grid-rows-3 gap-x-6 gap-y-2 w-fit min-h-[5.5rem]">
         {schedules.slice(0, 10).map((sch, index) => {
           const enabled = isEnabled(sch.time);
           const checked = checkedSchedules.has(sch.schedule_id);
@@ -118,8 +119,7 @@ const SchedulesCheckboxListDesktop = ({
               id={`f${index + 1}`}
               label={
                 <>
-                  {sch.name} [{sch.time.slice(0, 5)}]{' '}
-                  <Text>[F{index + 1}]</Text>
+                  {sch.name} [{sch.time.slice(0, 5)}] <Text>[F{index + 1}]</Text>
                 </>
               }
               checked={checked}

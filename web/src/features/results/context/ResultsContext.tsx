@@ -5,6 +5,8 @@ import { ILotteryEntityFront } from '@helper/types/lottery.type';
 type ResultsState = {
   // Data state
   results: string[];
+  /** Sube cada vez que los resultados se reemplazan desde afuera (fetch o limpieza). */
+  resultsVersion: number;
   selectedSchedule?: string;
   selectedLottery?: string;
   selectedDate: string;

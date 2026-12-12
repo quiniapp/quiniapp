@@ -6,11 +6,12 @@ import { useGetCurrentAccount } from '@/hooks/fetchs/current-account/useGetCurre
 import { useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import toast from 'react-hot-toast';
+import { useCurrentAccountGroupId } from '@/features/current-account/groupScope';
 
 const SettlementPayrollTable = () => {
   const [searchParams] = useSearchParams();
   const date = searchParams.get('date');
-  const group_id = searchParams.get('group_id');
+  const group_id = useCurrentAccountGroupId();
   const user_id = searchParams.get('user_id');
   const { data: rawData, isLoading, isPending, isError } = useGetCurrentAccount(date, group_id);
   const data = user_id ? rawData?.filter((acc) => acc.user_id === user_id) : rawData;

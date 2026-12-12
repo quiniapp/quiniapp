@@ -3,21 +3,31 @@ import { Trash2Icon, TimerReset } from 'lucide-react';
 import { Flex, FlexCol } from '@/components/flex';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { usePlayDetails } from './context/MakePlaysContext';
+import {
+  useMakePlaysActions,
+  useMakePlaysGate,
+  useMakePlaysTicket,
+} from './context/MakePlaysContext';
 import { IconButton } from '@/components/button/IconButton';
+import { afterYield } from '@/lib/yieldToMain';
+import { useMemo } from 'react';
 
 const ResultsOverview = () => {
-  const {
-    partialAmount,
-    totalAmount,
-    selectedIndexes,
-    handleCreateBet,
-    handleResetBets,
-    handleDeleteSelectedBets,
-    isEnabledCreateBet,
-    isEnabledCreateBetByAdmin,
-    setOpenDeleteModal,
-  } = usePlayDetails();
+  const { partialAmount, totalAmount, selectedIndexes } = useMakePlaysTicket();
+  const { isEnabledCreateBet, isEnabledCreateBetByAdmin } = useMakePlaysGate();
+  const { handleCreateBet, handleResetBets, handleDeleteSelectedBets, setOpenDeleteModal } =
+    useMakePlaysActions();
+
+  // Ceden el hilo antes de actuar: el botón pinta su respuesta y el re-render de la tabla o
+  // la mutación quedan fuera del INP del click. Las acciones son estables: se crean una vez.
+  const { onCreate, onDelete, onReset } = useMemo(
+    () => ({
+      onCreate: afterYield(handleCreateBet),
+      onDelete: afterYield(handleDeleteSelectedBets),
+      onReset: afterYield(handleResetBets),
+    }),
+    [handleCreateBet, handleDeleteSelectedBets, handleResetBets]
+  );
 
   const hasSelection = selectedIndexes.length > 0;
   const isEnabled = totalAmount > 0 && isEnabledCreateBetByAdmin;
@@ -64,7 +74,9 @@ const ResultsOverview = () => {
               <span className="text-sm lg:text-base font-semibold">
                 $ {partialAmount.toLocaleString('es-AR')}
               </span>
-              <span className="text-sm lg:text-base font-semibold">$ {totalAmount.toLocaleString('es-AR')}</span>
+              <span className="text-sm lg:text-base font-semibold">
+                $ {totalAmount.toLocaleString('es-AR')}
+              </span>
             </FlexCol>
           </Flex>
         </Flex>
@@ -85,17 +97,19 @@ const ResultsOverview = () => {
           </RadioGroup>
         </FlexCol>
       </Flex>
-      <Flex className={'gap-1 md:gap-2 items-center w-full sm:w-auto lg:w-auto justify-end flex-wrap'}>
+      <Flex
+        className={'gap-1 md:gap-2 items-center w-full sm:w-auto lg:w-auto justify-end flex-wrap'}
+      >
         <IconButton
           label="Cerrar Ticket"
-          onClick={() => handleCreateBet()}
+          onClick={onCreate}
           disabled={!isEnabled || !isEnabledCreateBet}
           className="flex-1 sm:flex-none  lg:min-w-[80px]"
         />
         <IconButton
           label="Eliminar"
           icon={<Trash2Icon className="w-4 h-4" />}
-          onClick={handleDeleteSelectedBets}
+          onClick={onDelete}
           variant="destructive"
           disabled={!hasSelection}
           className="flex-1 sm:flex-none  lg:min-w-[80px]"
@@ -103,7 +117,7 @@ const ResultsOverview = () => {
         <IconButton
           label="Reiniciar"
           icon={<TimerReset className="w-4 h-4" />}
-          onClick={() => handleResetBets()}
+          onClick={onReset}
           variant="outline"
           className="flex-1 sm:flex-none  lg:min-w-[80px]"
         />

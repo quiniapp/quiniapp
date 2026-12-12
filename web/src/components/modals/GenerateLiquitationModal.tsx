@@ -23,6 +23,7 @@ import dayjs from 'dayjs';
 import toast from 'react-hot-toast';
 import { Checkbox } from '../ui/checkbox';
 import { Label } from '../ui/label';
+import { useCurrentAccountGroupId } from '@/features/current-account/groupScope';
 
 interface GenerateLiquitationModalProps {
   isOpen: boolean;
@@ -45,7 +46,8 @@ const GenerateLiquitationModal = ({ isOpen, onClose }: GenerateLiquitationModalP
   const [leaveInSubtotal, setLeaveInSubtotal] = useState<boolean>(false);
   const [editPayload, setEditPayload] = useState<Map<string, editPayloadObject>>(new Map());
   const [searchParams] = useSearchParams();
-  const { data, isLoading, isPending } = useGetCurrentAccount(searchParams.get('date'), searchParams.get('group_id'));
+  const groupId = useCurrentAccountGroupId();
+  const { data, isLoading, isPending } = useGetCurrentAccount(searchParams.get('date'), groupId);
   const { mutate } = useBulkUpdateCurrentAccount();
   const handleChange = ({ key, value, id }: HandleChangeProps) => {
     setEditPayload((prev) => {
@@ -135,118 +137,120 @@ const GenerateLiquitationModal = ({ isOpen, onClose }: GenerateLiquitationModalP
       </Flex>
       <FlexCol className="p-1 sm:p-3 gap-1 sm:gap-3 items-center w-full">
         <div className="overflow-x-auto w-full">
-        <Table className="overflow-hidden rounded-sm min-w-[800px]">
-          <TableHeader className="border overflow-hidden rounded-sm">
-            <TableRow>
-              <TableHead> Numero </TableHead>
-              <TableHead> Nombre </TableHead>
-              <TableHead> Pase </TableHead>
-              <TableHead> Aciertos </TableHead>
-              <TableHead> Reclamos </TableHead>
-              <TableHead> Subtotal </TableHead>
-              <TableHead> Saldo Anterior </TableHead>
-              <TableHead> Cobros </TableHead>
-              <TableHead> Pagos </TableHead>
-              <TableHead> Total </TableHead>
-              <TableHead> Arrastre </TableHead>
-              <TableHead> Deje </TableHead>
-            </TableRow>
-          </TableHeader>
+          <Table className="overflow-hidden rounded-sm min-w-[800px]">
+            <TableHeader className="border overflow-hidden rounded-sm">
+              <TableRow>
+                <TableHead> Numero </TableHead>
+                <TableHead> Nombre </TableHead>
+                <TableHead> Pase </TableHead>
+                <TableHead> Aciertos </TableHead>
+                <TableHead> Reclamos </TableHead>
+                <TableHead> Subtotal </TableHead>
+                <TableHead> Saldo Anterior </TableHead>
+                <TableHead> Cobros </TableHead>
+                <TableHead> Pagos </TableHead>
+                <TableHead> Total </TableHead>
+                <TableHead> Arrastre </TableHead>
+                <TableHead> Deje </TableHead>
+              </TableRow>
+            </TableHeader>
 
-          <TableBody className="border">
-            {isLoading || isPending ? (
-              <TableRow>
-                <TableCell colSpan={14}>
-                  <SkeletonList />
-                </TableCell>
-              </TableRow>
-            ) : data?.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={14} className="text-center">
-                  <FlexCol className="w-full items-center justify-center gap-3 py-8">
-                    <Text size="lg" weight="semibold">No se encontraron Datos</Text>
-                    <Caption size="sm" color="muted" className="font-light">
-                      Por favor realice una nueva búsqueda
-                    </Caption>
-                  </FlexCol>
-                </TableCell>
-              </TableRow>
-            ) : (
-              data?.map((account: ICurrentAccountEntityFront) => (
-                <TableRow key={account.current_account_id}>
-                  <TableCell>{account.user_number}</TableCell>
-                  <TableCell>{account.user_name}</TableCell>
-                  <TableCell>{Math.floor(account.pass)}</TableCell>
-                  <TableCell>{Math.floor(account.successes)}</TableCell>
-                  <TableCell>
-                    <Input
-                      className="text-white"
-                      type="number"
-                      onChange={(e) => {
-                        handleChange({
-                          id: account.current_account_id,
-                          value: +e.target.value,
-                          key: 'claims',
-                        });
-                      }}
-                      defaultValue={Math.floor(account.claims)}
-                    />
+            <TableBody className="border">
+              {isLoading || isPending ? (
+                <TableRow>
+                  <TableCell colSpan={14}>
+                    <SkeletonList />
                   </TableCell>
-                  <TableCell>{Math.floor(account.subtotal)}</TableCell>
-                  <TableCell>{Math.floor(account.previous_balance)}</TableCell>
-                  <TableCell>
-                    <Input
-                      className="text-white"
-                      type="number"
-                      onChange={(e) => {
-                        handleChange({
-                          id: account.current_account_id,
-                          value: +e.target.value,
-                          key: 'collections',
-                        });
-                      }}
-                      defaultValue={Math.floor(account.collections)}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      className="text-white"
-                      type="number"
-                      onChange={(e) => {
-                        handleChange({
-                          id: account.current_account_id,
-                          value: +e.target.value,
-                          key: 'paid',
-                        });
-                      }}
-                      defaultValue={Math.floor(account.paid)}
-                    />
-                  </TableCell>
-                  <TableCell>{Math.floor(account.total)}</TableCell>
-                  <TableCell>{Math.floor(account.drag)}</TableCell>
-                  <TableCell>{Math.floor(account.leave)}</TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
+              ) : data?.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={14} className="text-center">
+                    <FlexCol className="w-full items-center justify-center gap-3 py-8">
+                      <Text size="lg" weight="semibold">
+                        No se encontraron Datos
+                      </Text>
+                      <Caption size="sm" color="muted" className="font-light">
+                        Por favor realice una nueva búsqueda
+                      </Caption>
+                    </FlexCol>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                data?.map((account: ICurrentAccountEntityFront) => (
+                  <TableRow key={account.current_account_id}>
+                    <TableCell>{account.user_number}</TableCell>
+                    <TableCell>{account.user_name}</TableCell>
+                    <TableCell>{Math.floor(account.pass)}</TableCell>
+                    <TableCell>{Math.floor(account.successes)}</TableCell>
+                    <TableCell>
+                      <Input
+                        className="text-white"
+                        type="number"
+                        onChange={(e) => {
+                          handleChange({
+                            id: account.current_account_id,
+                            value: +e.target.value,
+                            key: 'claims',
+                          });
+                        }}
+                        defaultValue={Math.floor(account.claims)}
+                      />
+                    </TableCell>
+                    <TableCell>{Math.floor(account.subtotal)}</TableCell>
+                    <TableCell>{Math.floor(account.previous_balance)}</TableCell>
+                    <TableCell>
+                      <Input
+                        className="text-white"
+                        type="number"
+                        onChange={(e) => {
+                          handleChange({
+                            id: account.current_account_id,
+                            value: +e.target.value,
+                            key: 'collections',
+                          });
+                        }}
+                        defaultValue={Math.floor(account.collections)}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Input
+                        className="text-white"
+                        type="number"
+                        onChange={(e) => {
+                          handleChange({
+                            id: account.current_account_id,
+                            value: +e.target.value,
+                            key: 'paid',
+                          });
+                        }}
+                        defaultValue={Math.floor(account.paid)}
+                      />
+                    </TableCell>
+                    <TableCell>{Math.floor(account.total)}</TableCell>
+                    <TableCell>{Math.floor(account.drag)}</TableCell>
+                    <TableCell>{Math.floor(account.leave)}</TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
 
-          <TableFooter className="border">
-            <TableRow>
-              <TableCell>Total</TableCell>
-              <TableCell></TableCell>
-              <TableCell>${totals?.pass}</TableCell>
-              <TableCell>${totals?.successes}</TableCell>
-              <TableCell>${totals?.claims}</TableCell>
-              <TableCell>${totals?.subtotal.toFixed(2)}</TableCell>
-              <TableCell>${totals?.previous_balance.toFixed(2)}</TableCell>
-              <TableCell>${totals?.collections.toFixed(2)}</TableCell>
-              <TableCell>${totals?.paid.toFixed(2)}</TableCell>
-              <TableCell>${totals?.total.toFixed(2)}</TableCell>
-              <TableCell>${totals?.drag.toFixed(2)}</TableCell>
-              <TableCell>${totals?.leave.toFixed(2)}</TableCell>
-            </TableRow>
-          </TableFooter>
-        </Table>
+            <TableFooter className="border">
+              <TableRow>
+                <TableCell>Total</TableCell>
+                <TableCell></TableCell>
+                <TableCell>${totals?.pass}</TableCell>
+                <TableCell>${totals?.successes}</TableCell>
+                <TableCell>${totals?.claims}</TableCell>
+                <TableCell>${totals?.subtotal.toFixed(2)}</TableCell>
+                <TableCell>${totals?.previous_balance.toFixed(2)}</TableCell>
+                <TableCell>${totals?.collections.toFixed(2)}</TableCell>
+                <TableCell>${totals?.paid.toFixed(2)}</TableCell>
+                <TableCell>${totals?.total.toFixed(2)}</TableCell>
+                <TableCell>${totals?.drag.toFixed(2)}</TableCell>
+                <TableCell>${totals?.leave.toFixed(2)}</TableCell>
+              </TableRow>
+            </TableFooter>
+          </Table>
         </div>
         <Flex className="gap-2 sm:gap-3 flex-col sm:flex-row w-full px-2 sm:px-4">
           <IconButton

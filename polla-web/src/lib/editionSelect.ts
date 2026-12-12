@@ -18,6 +18,19 @@ export const preferredEdition = <T extends { status: POLLA_EDITION_STATUS }>(
 ): T | undefined => editions.find((e) => e.status === POLLA_EDITION_STATUS.ACTIVE) ?? editions[0];
 
 /**
+ * Edición con la que trabaja la pantalla: la de la URL o, si no viene, la
+ * preferida de lo cargado (`''` mientras no hay ninguna). Las queries arrancan
+ * con esta en el mismo render en que llegan las ediciones, sin esperar al
+ * efecto que la escribe en la URL.
+ */
+export const effectiveEditionId = <
+  T extends { polla_edition_id: string; status: POLLA_EDITION_STATUS },
+>(
+  urlEditionId: string,
+  editions: T[]
+): string => urlEditionId || preferredEdition(editions)?.polla_edition_id || '';
+
+/**
  * Los ids que no se conocen todavía, sin repetir y ordenados (para una query
  * key estable): son los que hay que pedir por id.
  */

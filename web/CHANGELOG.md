@@ -4,6 +4,39 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-11 (por página, fase 7 del plan de rendimiento)
+
+#### `/current-account`
+- **Fecha y cuentas en un solo viaje**: sin `?date=` en la URL, la página pedía `GET /current-account/latest-date` (~1,2 s en p75) y recién con esa fecha las cuentas. Ahora pide `GET /current-account?date=latest` y la API devuelve la fecha más reciente junto con sus cuentas. Las cuentas quedan en la caché de la tabla (`currentAccountKey`) y la tabla arranca sin volver a pedirlas.
+  - `hooks/fetchs/current-account/fetchLatestCurrentAccount.ts` (nuevo) reemplaza a `useGetCurrentAccountLatestDate.ts`. Si la API todavía no soporta `date=latest` (responde error o no trae `date`), usa `/latest-date` como antes: el orden de despliegue de Railway y Vercel no importa.
+  - `features/current-account/useCurrentAccountDate.ts` recibe el grupo (para guardar las cuentas en la clave correcta) y un `enabled`.
+- **Pasador sin espera**: el pasador ya no espera la fecha; su tabla pide `/current-account/:id` sin fecha, que devuelve su última cuenta liquidada (la misma que antes resolvía `/latest-date`). El selector de fecha muestra la de esa cuenta.
+- **Grupo del ADMIN de grupo sin efecto**: `components/filter-section` escribía `group_id` en la URL con un efecto, y las cuentas se pedían dos veces (sin grupo y con grupo). `features/current-account/groupScope.ts` (nuevo, `scopedGroupId` / `useCurrentAccountGroupId`) lo deriva en el render; lo usan el filtro, `components/settlement-payroll-table`, `components/modals/GenerateLiquitationModal.tsx` y la página.
+- **Sin cambio**: `lib/fetchAllPages.ts` sigue secuencial. El plan proponía pedir las páginas en paralelo, pero el listado es keyset: cada página necesita el cursor de la anterior.
+- **Tests**: `src/__tests__/current-account-latest.test.ts` (respuesta nueva, API vieja con error o sin `date`, falla de las dos, grupo del ADMIN).
+
+#### `/terminal-ticket`
+- **Fecha por defecto en `TerminalTicketProvider`**: sin `?date=` la fecha es hoy. Se va el efecto de `form-header-filter.tsx` que al montar escribía hoy en la URL: la tabla pedía los tickets dos veces (sin fecha y con hoy) y el historial sumaba una entrada. Cambio menor: si la URL ya trae una fecha (recarga, volver atrás), se respeta en lugar de volver a hoy.
+
+#### `/plays-and-hits`
+- **Una sola variante** (`features/plays-and-hits/plays-and-hits-table.tsx`): la tabla de desktop y las tarjetas de mobile se renderizaban siempre y CSS ocultaba una; ahora se monta solo la del viewport (`useIsMobile`). La mitad de nodos por página cargada (INP mobile 400 ms en p75), y el disparador del scroll infinito ya no se engancha también en la variante oculta. Las filas ya estaban memoizadas.
+- **`content-visibility: auto`** en las tarjetas mobile, con el alto reservado de 236 px: el navegador no pinta las que están fuera de pantalla.
+
+#### `/make-plays`
+- **Contexto partido** (`features/make-plays/context/MakePlaysContext.tsx`, `provider/MakePlaysProvider.tsx`): el contexto único cambiaba con cualquier estado y re-renderizaba la página entera (tildar una lotería re-renderizaba la tabla de jugadas, el encabezado y los totales). Ahora son seis contextos según qué cambia junto: selección (turnos y loterías), pasador, ticket (jugadas, selección de la tabla, montos), habilitación, modales y acciones. Las acciones tienen identidad estable: los handlers que dependen de las jugadas se leen por un ref. `usePlayDetails` se reemplaza por `useMakePlaysSelection` / `useMakePlaysCashier` / `useMakePlaysTicket` / `useMakePlaysGate` / `useMakePlaysModals` / `useMakePlaysActions`.
+- **Página que no lee contexto** (`index.tsx`): los modales van en su propio componente (`MakePlaysModals`), así abrir o cerrar uno no re-renderiza las secciones. Se montan la primera vez que se abren (antes se montaban cerrados y sus tres chunks, más el fallback de Suspense, competían con la primera pintura) y se precargan en idle.
+- **Una sola variante montada**: las listas de turnos y loterías (`schedules-checkbox-list.tsx`, `lotteries-checkbox-list.tsx`, breakpoint `sm`) y la tabla de jugadas (`play-detail-game-table.tsx`, `md`) renderizaban la versión mobile y la de desktop, y CSS ocultaba una.
+- **Desplegables mobile** (`lotteries-checkbox-list-mobile.tsx`, `schedules-checkbox-list-mobile.tsx`, INP mobile 248–392 ms en sus disparadores): `shouldFilter={false}` en cmdk (no hay buscador; se evita el filtrado y orden al abrir), opciones memoizadas (`LotteryOption`, `ScheduleOption`) y toggles estables en `game-turns.tsx`, así tildar una opción re-renderiza solo esa.
+- **Botones de `results-overview.tsx`** (Cerrar Ticket, Eliminar, Reiniciar): ceden el hilo antes de actuar (`lib/yieldToMain.ts`, nuevo: `scheduler.yield()` o `setTimeout(0)`). El botón pinta su respuesta y el re-render o la mutación quedan fuera del INP del click. El doble envío sigue protegido por `isSubmittingRef` y la clave de idempotencia.
+- **Grilla de turnos de desktop** (`schedules-checkbox-list-desktop.tsx`): `min-h` de las tres filas desde antes de que lleguen los turnos (CLS).
+- **LCP mobile** ("No se encontraron jugadas"): ya se pinta en el primer render de la tabla (las jugadas son estado local, no una query); lo que la demoraba era el arranque, cubierto por las fases 3 y 4, y los modales montados al inicio, que ahora no cargan hasta abrirse.
+- **Tests**: `src/__tests__/yield-to-main.test.ts`.
+
+#### `/results`
+- **Celdas con estado propio** (`features/results/index.tsx`, INP desktop de hasta 544 ms en estos inputs): cada tecla re-renderizaba la página entera (turnos, quinielas, modales) antes de pintar. Ahora `ResultInput` guarda su valor y copia el cambio a los resultados del provider dentro de `startTransition`, que no bloquea la pintura.
+- **`resultsVersion`** (`provider/ResultsProvider.tsx`, `context/ResultsContext.tsx`): sube cuando los resultados se reemplazan (fetch, cambio de turno/quiniela/fecha, limpieza) y va en la key de las celdas, que se remontan con el valor nuevo. Mismo comportamiento que antes ante esos reemplazos.
+- `quini-check.tsx`: la lista de quinielas para el radio group se memoiza.
+
 ### Fixed - 2026-12-09 (proxy, fase 5)
 
 - **`vercel.ts`**: los deploys de `perf/fase5-proxy` fallaban al crearse, antes del build, con "`rewrites[0]` missing required property `destination`". Vercel valida `config` sin ejecutar el archivo y un valor que no es literal cuenta como ausente: `destination: PROXY_FUNCTION` (una constante) y el ternario del rewrite de `/api` no pasaban. Ahora los valores del objeto son literales y el rewrite de `/api` sale de `apiRewrite()`, una llamada que el build ejecuta. El JSON compilado es el mismo que antes.
