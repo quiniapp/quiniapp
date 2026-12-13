@@ -11,9 +11,6 @@ import { ILotteryEntityFront } from '@helper/types/lottery.type';
 import { IScheduleEntityFront } from '@helper/types/schedule.type';
 import { placeTypeParse } from '@helper/functions/placeTypeParse';
 import { useScheduleLottery } from '@/hooks/fetchs/schedule-lottery/useScheduleLottery';
-import dayjs from 'dayjs';
-import { DayKey } from '@helper/types/schedule-lottery.type';
-import { dayParseToString } from '@helper/functions/dayDictionary';
 import { IBetTable, ILotterySchedule } from '@helper/request/ticket.request';
 import { useSchedules } from '@/hooks/fetchs/schedule/useSchedules';
 import { useLotteries } from '@/hooks/fetchs/lottery/useLotteries';
@@ -22,6 +19,7 @@ import {
   useMakePlaysGate,
   useMakePlaysSelection,
 } from './context/MakePlaysContext';
+import { useBetDayKey } from './useBetDayKey';
 
 const getScheduleId = (s: IScheduleEntityFront) => s.schedule_id;
 const getLotteryId = (l: ILotteryEntityFront) => l.lottery_id;
@@ -46,8 +44,7 @@ const FillOutATicket = () => {
   const { setBets, setTotalAmount, setPartialAmount, setOpenDeleteModal } = useMakePlaysActions();
 
   const isEnabled = isEnabledCreateBet && isEnabledCreateBetByAdmin;
-  const today = dayjs().day();
-  const todayKey: DayKey = dayParseToString[today];
+  const dayKey = useBetDayKey();
 
   const [bet, setBet] = useState<IBetForm>({
     number: '',
@@ -57,8 +54,8 @@ const FillOutATicket = () => {
     position: '',
   });
   const { data: scheduleLotteryPerDate } = useScheduleLottery();
-  const { data: scheduleOrder } = useSchedules({ day: todayKey });
-  const { data: lotteryOrder } = useLotteries({ day: todayKey });
+  const { data: scheduleOrder } = useSchedules({ day: dayKey });
+  const { data: lotteryOrder } = useLotteries({ day: dayKey });
   // 1. Refs de cada input
   const numberRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -112,8 +109,7 @@ const FillOutATicket = () => {
   const handleCreateBet = () => {
     if (!isAddButtonEnabled || !scheduleOrder || !lotteryOrder) return;
 
-    const todayKey: DayKey = dayParseToString[today];
-    const schLotPerDate = scheduleLotteryPerDate?.[todayKey] as
+    const schLotPerDate = scheduleLotteryPerDate?.[dayKey] as
       Record<string, string[] | undefined> | undefined;
 
     // 1) Tomo SOLO los schedules seleccionados (presentes en el Map `schedules`)
