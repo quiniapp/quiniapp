@@ -6,7 +6,6 @@ import dayjs from 'dayjs';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useSearchParams } from 'react-router-dom';
-import { dateRegex } from '@helper/functions/dateRegex';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { PrintableTicket } from '@/functions/makeTicket';
@@ -16,6 +15,7 @@ import { useEditTicket } from '@/hooks/mutations/tickets/useEditTicket';
 import { useCreateTicket } from '@/hooks/mutations/tickets/useTicket';
 import { useClockFunctions } from '@/providers/ClockProvider';
 
+import { resolveBetDate } from '../betDate';
 import {
   MakePlaysActionsContext,
   MakePlaysCashierContext,
@@ -36,17 +36,11 @@ export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children 
   const { isScheduleEnabled } = useClockFunctions();
   const [searchParams] = useSearchParams();
 
-  // Fecha del ticket: roles no-cajero pueden backdatear via query param `date`.
-  // Cajeros y valores inválidos/futuros caen a hoy (el server re-valida igual).
-  const getEffectiveDate = useCallback(() => {
-    const today = dayjs().format('YYYY-MM-DD');
-    if (user?.user_type === USER_TYPE.CASHIER) return today;
-    const rawDate = searchParams.get('date');
-    if (rawDate && dateRegex.test(rawDate) && !dayjs(rawDate).isAfter(dayjs(), 'day')) {
-      return rawDate;
-    }
-    return today;
-  }, [searchParams, user?.user_type]);
+  // Fecha del ticket, resuelta al momento de enviarlo
+  const getEffectiveDate = useCallback(
+    () => resolveBetDate(searchParams.get('date'), user?.user_type, dayjs().format('YYYY-MM-DD')),
+    [searchParams, user?.user_type]
+  );
 
   // ---- state
   const [ticketId, setTicketId] = useState<string | undefined>(undefined);
