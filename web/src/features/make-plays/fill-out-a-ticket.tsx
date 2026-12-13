@@ -11,13 +11,11 @@ import { ILotteryEntityFront } from '@helper/types/lottery.type';
 import { IScheduleEntityFront } from '@helper/types/schedule.type';
 import { placeTypeParse } from '@helper/functions/placeTypeParse';
 import { useScheduleLottery } from '@/hooks/fetchs/schedule-lottery/useScheduleLottery';
-import dayjs from 'dayjs';
-import { DayKey } from '@helper/types/schedule-lottery.type';
-import { dayParseToString } from '@helper/functions/dayDictionary';
 import { IBetTable, ILotterySchedule } from '@helper/request/ticket.request';
 import { useSchedules } from '@/hooks/fetchs/schedule/useSchedules';
 import { useLotteries } from '@/hooks/fetchs/lottery/useLotteries';
 import { usePlayDetails } from './context/MakePlaysContext';
+import { useBetDayKey } from './useBetDayKey';
 
 const getScheduleId = (s: IScheduleEntityFront) => s.schedule_id;
 const getLotteryId = (l: ILotteryEntityFront) => l.lottery_id;
@@ -49,8 +47,7 @@ const FillOutATicket = () => {
   } = usePlayDetails();
 
   const isEnabled = isEnabledCreateBet && isEnabledCreateBetByAdmin;
-  const today = dayjs().day();
-  const todayKey: DayKey = dayParseToString[today];
+  const dayKey = useBetDayKey();
 
   const [bet, setBet] = useState<IBetForm>({
     number: '',
@@ -60,8 +57,8 @@ const FillOutATicket = () => {
     position: '',
   });
   const { data: scheduleLotteryPerDate } = useScheduleLottery();
-  const { data: scheduleOrder } = useSchedules({ day: todayKey });
-  const { data: lotteryOrder } = useLotteries({ day: todayKey });
+  const { data: scheduleOrder } = useSchedules({ day: dayKey });
+  const { data: lotteryOrder } = useLotteries({ day: dayKey });
   // 1. Refs de cada input
   const numberRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -114,51 +111,49 @@ const FillOutATicket = () => {
 
   const handleCreateBet = () => {
     if (!isAddButtonEnabled || !scheduleOrder || !lotteryOrder) return;
-    
-    const todayKey: DayKey = dayParseToString[today];
-    const schLotPerDate = scheduleLotteryPerDate?.[todayKey] as
-    | Record<string, string[] | undefined>
-    | undefined;
-    
+
+    const schLotPerDate = scheduleLotteryPerDate?.[dayKey] as
+      Record<string, string[] | undefined> | undefined;
+
     // 1) Tomo SOLO los schedules seleccionados (presentes en el Map `schedules`)
     //    pero ordenados según `scheduleOrder`
     const orderedSchedules = scheduleOrder
-    .filter((s) => schedules.has(getScheduleId(s)))
-    .map((s) => schedules.get(getScheduleId(s))!); // ya sabemos que existe
-    
+      .filter((s) => schedules.has(getScheduleId(s)))
+      .map((s) => schedules.get(getScheduleId(s))!); // ya sabemos que existe
+
     // 2) Para cada schedule, tomo SOLO las loterías seleccionadas (presentes en el Map `lotteries`)
     //    y las ordeno según `lotteryOrder`
     const lotteryOrderIndex = makeOrderIndex(getLotteryId, lotteryOrder);
-    
+
     const lotterySchedule: ILotterySchedule[] = orderedSchedules.reduce<ILotterySchedule[]>(
       (acc, sch) => {
         const ids = schLotPerDate?.[getScheduleId(sch)];
         if (!ids || ids.length === 0) return acc;
-        
+
         // Solo las IDs que están seleccionadas en el Map `lotteries`
         const selectedIds = ids.filter((id) => lotteries.has(id));
         if (selectedIds.length === 0) return acc;
-        
+
         const valid = selectedIds
-        .map((id) => lotteries.get(id)!) // existe seguro
-        .sort((a, b) => {
-          const ai = lotteryOrderIndex?.get(getLotteryId(a)) ?? Number.POSITIVE_INFINITY;
-          const bi = lotteryOrderIndex?.get(getLotteryId(b)) ?? Number.POSITIVE_INFINITY;
-          return ai - bi;
-        });
-        
+          .map((id) => lotteries.get(id)!) // existe seguro
+          .sort((a, b) => {
+            const ai = lotteryOrderIndex?.get(getLotteryId(a)) ?? Number.POSITIVE_INFINITY;
+            const bi = lotteryOrderIndex?.get(getLotteryId(b)) ?? Number.POSITIVE_INFINITY;
+            return ai - bi;
+          });
+
         if (valid.length === 0) return acc;
-        
+
         acc.push({ schedule: sch, lotteries: valid });
         return acc;
       },
       []
     );
-    
+
     // 3) Contar combinaciones reales (pares schedule-lottery)
     const combosCount = lotterySchedule.reduce((sum, item) => sum + item.lotteries.length, 0);
     if (combosCount === 0) return;
-    
+
     setBets((prev) => {
       const newBet: IBetTable = {
         number: bet?.number ?? '',
@@ -201,31 +196,42 @@ const FillOutATicket = () => {
   // const isEnabled = useIsButtonEnabled();
   const isAddButtonEnabled = Boolean(
     bet.number &&
-      (bet.number.length < 5 || bet.number.length === 10) &&
-      bet?.amount &&
-      bet.amount > 0 &&
-      (bet.place === '' ||
-        bet.place === '1' ||
-        bet.place === '5' ||
-        bet.place === '10' ||
-        bet.place === '20') &&
-      ((!bet.position && !bet.with) ||
-        (bet.position &&
-          (bet.position === '5' || bet.position === '10' || bet.position === '20') &&
-          bet.with?.length === 2 &&
-          bet.number.length === 2)) &&
-      schedules.size &&
-      lotteries.size
+    (bet.number.length < 5 || bet.number.length === 10) &&
+    bet?.amount &&
+    bet.amount > 0 &&
+    (bet.place === '' ||
+      bet.place === '1' ||
+      bet.place === '5' ||
+      bet.place === '10' ||
+      bet.place === '20') &&
+    ((!bet.position && !bet.with) ||
+      (bet.position &&
+        (bet.position === '5' || bet.position === '10' || bet.position === '20') &&
+        bet.with?.length === 2 &&
+        bet.number.length === 2)) &&
+    schedules.size &&
+    lotteries.size
   );
 
   return (
     <FlexCol className={'h-fit w-full max-w-full'}>
       <Flex className={'flex-col sm:flex-row gap-1 sm:gap-2 lg:gap-3 sm:items-stretch w-full'}>
-        <Flex className={'flex-1 sm:max-w-[280px] md:max-w-[260px] lg:max-w-[320px] w-full order-2 sm:order-1'}>
+        <Flex
+          className={
+            'flex-1 sm:max-w-[280px] md:max-w-[260px] lg:max-w-[320px] w-full order-2 sm:order-1'
+          }
+        >
           <form className={'w-full'}>
-            <FlexCol className={'space-y-1 sm:space-y-3 lg:space-y-1 h-full border p-2 sm:p-3 lg:p-1.5 bg-card rounded-[--rounded-form] justify-between'}>
+            <FlexCol
+              className={
+                'space-y-1 sm:space-y-3 lg:space-y-1 h-full border p-2 sm:p-3 lg:p-1.5 bg-card rounded-[--rounded-form] justify-between'
+              }
+            >
               <Box className={'grid grid-cols-2 items-center gap-1 sm:gap-2 lg:gap-0.5'}>
-                <Label htmlFor={'number'} className="text-sm sm:text-base 2xl:text-lg truncate"> Numero </Label>
+                <Label htmlFor={'number'} className="text-sm sm:text-base 2xl:text-lg truncate">
+                  {' '}
+                  Numero{' '}
+                </Label>
                 <Input
                   ref={numberRef}
                   id="number"
@@ -233,14 +239,19 @@ const FillOutATicket = () => {
                   inputMode="numeric"
                   type="text"
                   maxLength={10}
-                  className={'bg-[var(--bg-card)] text-slate-200 font-semibold text-sm sm:text-base 2xl:text-lg h-9 sm:h-10 lg:h-8'}
+                  className={
+                    'bg-[var(--bg-card)] text-slate-200 font-semibold text-sm sm:text-base 2xl:text-lg h-9 sm:h-10 lg:h-8'
+                  }
                   value={bet.number ?? ''}
                   onChange={(e) => handleNumericInput('number', e.target.value)}
                   onKeyDown={handleInputKeyDown(0)}
                 />
               </Box>
               <Box className={'grid grid-cols-2 items-center gap-1 sm:gap-2 lg:gap-0.5'}>
-                <Label htmlFor={'amount'} className="text-sm sm:text-base 2xl:text-lg truncate"> Monto </Label>
+                <Label htmlFor={'amount'} className="text-sm sm:text-base 2xl:text-lg truncate">
+                  {' '}
+                  Monto{' '}
+                </Label>
                 <Input
                   ref={amountRef}
                   id="amount"
@@ -248,27 +259,37 @@ const FillOutATicket = () => {
                   type={'number'}
                   inputMode="numeric"
                   value={bet?.amount?.toString() ?? ''}
-                  className={'bg-[var(--bg-card)] text-slate-200 font-semibold text-sm sm:text-base 2xl:text-lg h-9 sm:h-10 lg:h-8'}
+                  className={
+                    'bg-[var(--bg-card)] text-slate-200 font-semibold text-sm sm:text-base 2xl:text-lg h-9 sm:h-10 lg:h-8'
+                  }
                   onChange={(e) => handleBet('amount', e.target.value)}
                   onKeyDown={handleInputKeyDown(1)}
                 />
               </Box>
               <Box className={'grid grid-cols-2 items-center gap-1 sm:gap-2 lg:gap-0.5'}>
-                <Label htmlFor={'place'} className="text-sm sm:text-base 2xl:text-lg truncate"> Ubicación </Label>
+                <Label htmlFor={'place'} className="text-sm sm:text-base 2xl:text-lg truncate">
+                  {' '}
+                  Ubicación{' '}
+                </Label>
                 <Input
                   ref={placeRef}
                   id="place"
                   name={'ticket-place'}
                   type={'number'}
                   inputMode="numeric"
-                  className={'bg-[var(--bg-card)] text-slate-200 font-semibold text-sm sm:text-base 2xl:text-lg h-9 sm:h-10 lg:h-8'}
+                  className={
+                    'bg-[var(--bg-card)] text-slate-200 font-semibold text-sm sm:text-base 2xl:text-lg h-9 sm:h-10 lg:h-8'
+                  }
                   value={bet.place ?? ''}
                   onChange={(e) => handleBet('place', e.target.value)}
                   onKeyDown={handleInputKeyDown(2)}
                 />
               </Box>
               <Box className={'grid grid-cols-2 items-center gap-1 sm:gap-2 lg:gap-0.5'}>
-                <Label htmlFor={'with'} className="text-sm sm:text-base 2xl:text-lg truncate"> Con </Label>
+                <Label htmlFor={'with'} className="text-sm sm:text-base 2xl:text-lg truncate">
+                  {' '}
+                  Con{' '}
+                </Label>
                 <Input
                   ref={withRef}
                   id="with"
@@ -277,13 +298,18 @@ const FillOutATicket = () => {
                   type="text"
                   maxLength={2}
                   value={bet.with ?? ''}
-                  className={'bg-[var(--bg-card)] text-slate-200 font-semibold text-sm sm:text-base 2xl:text-lg h-9 sm:h-10 lg:h-8'}
+                  className={
+                    'bg-[var(--bg-card)] text-slate-200 font-semibold text-sm sm:text-base 2xl:text-lg h-9 sm:h-10 lg:h-8'
+                  }
                   onChange={(e) => handleNumericInput('with', e.target.value)}
                   onKeyDown={handleInputKeyDown(3)}
                 />
               </Box>
               <Box className={'grid grid-cols-2 items-center gap-1 sm:gap-2 lg:gap-0.5'}>
-                <Label htmlFor={'position'} className="text-sm sm:text-base 2xl:text-lg truncate"> Posición </Label>
+                <Label htmlFor={'position'} className="text-sm sm:text-base 2xl:text-lg truncate">
+                  {' '}
+                  Posición{' '}
+                </Label>
                 <Input
                   ref={positionRef}
                   id="position"
@@ -291,7 +317,9 @@ const FillOutATicket = () => {
                   type={'number'}
                   inputMode="numeric"
                   value={bet.position ?? ''}
-                  className={'bg-[var(--bg-card)] text-slate-200 font-semibold text-sm sm:text-base 2xl:text-lg h-9 sm:h-10 lg:h-8'}
+                  className={
+                    'bg-[var(--bg-card)] text-slate-200 font-semibold text-sm sm:text-base 2xl:text-lg h-9 sm:h-10 lg:h-8'
+                  }
                   onChange={(e) => handleBet('position', e.target.value)}
                   onKeyDown={handleInputKeyDown(4)}
                 />
@@ -310,7 +338,9 @@ const FillOutATicket = () => {
                   type={'reset'}
                   variant={'outline'}
                   size="sm"
-                  className={'flex-1 max-w-[100px] sm:max-w-[120px] lg:max-w-[90px] lg:h-7 lg:text-xs'}
+                  className={
+                    'flex-1 max-w-[100px] sm:max-w-[120px] lg:max-w-[90px] lg:h-7 lg:text-xs'
+                  }
                   onClick={() => handleDeleteForm()}
                 >
                   <TrashIcon className="hidden sm:inline sm:mr-1 lg:mr-0.5" /> <span>Borrar</span>
@@ -319,7 +349,9 @@ const FillOutATicket = () => {
             </FlexCol>
           </form>
         </Flex>
-        <div className="order-1 sm:order-2 w-full sm:w-auto sm:flex-1"><GameTurns /></div>
+        <div className="order-1 sm:order-2 w-full sm:w-auto sm:flex-1">
+          <GameTurns />
+        </div>
       </Flex>
     </FlexCol>
   );
