@@ -18,7 +18,6 @@ import { useClockFunctions } from '@/providers/ClockProvider';
 
 import { MakePlaysContext, MakePlaysContextType } from '../context/MakePlaysContext';
 
-
 export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const { user } = useAuth();
   const { isScheduleEnabled } = useClockFunctions();
@@ -98,54 +97,66 @@ export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children 
   const computeTotal = useCallback((list: IBetTable[]) => {
     return list.reduce((acc, bet) => {
       const combos = bet.scheduleLottery.reduce((s, it) => s + it.lotteries.length, 0);
-      const amount = typeof bet.amount === 'string' ? parseFloat(bet.amount as any) : (bet.amount ?? 0);
+      const amount =
+        typeof bet.amount === 'string' ? parseFloat(bet.amount as any) : (bet.amount ?? 0);
       return acc + amount * combos;
     }, 0);
   }, []);
 
   // Detecta schedules cerrados o por cerrar (menos de 10 minutos) en las bets
-  const detectClosedSchedules = useCallback((betsToCheck: IBetTable[]): IScheduleEntityFront[] => {
-    const closedSchedulesSet = new Set<string>();
-    const closedSchedulesList: IScheduleEntityFront[] = [];
+  const detectClosedSchedules = useCallback(
+    (betsToCheck: IBetTable[]): IScheduleEntityFront[] => {
+      const closedSchedulesSet = new Set<string>();
+      const closedSchedulesList: IScheduleEntityFront[] = [];
 
-    betsToCheck.forEach((bet) => {
-      bet.scheduleLottery.forEach((sl) => {
-        // Si el schedule no está habilitado (cerrado o por cerrar)
-        if (!isScheduleEnabled(sl.schedule.time) && !closedSchedulesSet.has(sl.schedule.schedule_id)) {
-          closedSchedulesSet.add(sl.schedule.schedule_id);
-          closedSchedulesList.push(sl.schedule);
-        }
+      betsToCheck.forEach((bet) => {
+        bet.scheduleLottery.forEach((sl) => {
+          // Si el schedule no está habilitado (cerrado o por cerrar)
+          if (
+            !isScheduleEnabled(sl.schedule.time) &&
+            !closedSchedulesSet.has(sl.schedule.schedule_id)
+          ) {
+            closedSchedulesSet.add(sl.schedule.schedule_id);
+            closedSchedulesList.push(sl.schedule);
+          }
+        });
       });
-    });
 
-    return closedSchedulesList;
-  }, [isScheduleEnabled]);
+      return closedSchedulesList;
+    },
+    [isScheduleEnabled]
+  );
 
   // Limpia schedules cerrados de las bets y retorna las bets actualizadas
-  const cleanClosedSchedulesFromBets = useCallback((betsToClean: IBetTable[]): IBetTable[] => {
-    const cleanedBets: IBetTable[] = [];
+  const cleanClosedSchedulesFromBets = useCallback(
+    (betsToClean: IBetTable[]): IBetTable[] => {
+      const cleanedBets: IBetTable[] = [];
 
-    betsToClean.forEach((bet) => {
-      // Filtrar solo los scheduleLottery que tienen schedules habilitados
-      const validScheduleLottery = bet.scheduleLottery.filter((sl) =>
-        isScheduleEnabled(sl.schedule.time)
-      );
+      betsToClean.forEach((bet) => {
+        // Filtrar solo los scheduleLottery que tienen schedules habilitados
+        const validScheduleLottery = bet.scheduleLottery.filter((sl) =>
+          isScheduleEnabled(sl.schedule.time)
+        );
 
-      // Si quedan scheduleLottery válidos, agregar la bet con esos schedules
-      if (validScheduleLottery.length > 0) {
-        cleanedBets.push({
-          ...bet,
-          scheduleLottery: validScheduleLottery,
-        });
-      }
-    });
+        // Si quedan scheduleLottery válidos, agregar la bet con esos schedules
+        if (validScheduleLottery.length > 0) {
+          cleanedBets.push({
+            ...bet,
+            scheduleLottery: validScheduleLottery,
+          });
+        }
+      });
 
-    return cleanedBets;
-  }, [isScheduleEnabled]);
+      return cleanedBets;
+    },
+    [isScheduleEnabled]
+  );
 
   // Keep a ref to latest bets so the interval below doesn't need bets as a dep
   const betsRef = useRef(bets);
-  useEffect(() => { betsRef.current = bets; }, [bets]);
+  useEffect(() => {
+    betsRef.current = bets;
+  }, [bets]);
 
   // Mutex: prevents duplicate ticket creation from rapid double-clicks / Enter key.
   // useRef updates synchronously unlike useState, so the guard works within the same event.
@@ -173,7 +184,6 @@ export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children 
     return () => clearInterval(id);
   }, [user?.user_type, cleanClosedSchedulesFromBets, computeTotal]);
 
-
   const handleRecreateBet = useCallback(
     (values: IBetTable[]) => {
       setBets(values);
@@ -182,7 +192,7 @@ export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children 
       setTotalAmount(total);
       setSelectedIndexes([]);
       setIsEnabledCreateBet(true);
-      clientRequestIdRef.current = undefined;  // will be generated on next submit
+      clientRequestIdRef.current = undefined; // will be generated on next submit
     },
     [computeTotal]
   );
@@ -281,7 +291,16 @@ export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children 
         }
       );
     }
-  }, [bets, cashier, createTicket, editTicket, ticketId, user, detectClosedSchedules, getEffectiveDate]);
+  }, [
+    bets,
+    cashier,
+    createTicket,
+    editTicket,
+    ticketId,
+    user,
+    detectClosedSchedules,
+    getEffectiveDate,
+  ]);
 
   const handleEditTicket = useCallback((ticket_id: string) => {
     setTicketId(ticket_id);
@@ -303,7 +322,8 @@ export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children 
     let reduction = 0;
     const updatedBets = bets.filter((bet, idx) => {
       if (selectedIndexes.includes(idx)) {
-        reduction += bet.amount * bet.scheduleLottery.reduce((acc, s) => acc + s.lotteries.length, 0);
+        reduction +=
+          bet.amount * bet.scheduleLottery.reduce((acc, s) => acc + s.lotteries.length, 0);
         return false;
       }
       return true;
@@ -429,7 +449,8 @@ export const MakePlaysProvider: React.FC<React.PropsWithChildren> = ({ children 
   ]);
 
   const isEnabledCreateBetByAdmin = useMemo(
-    () => (user?.user_type !== USER_TYPE.CASHIER && !!cashier) || user?.user_type === USER_TYPE.CASHIER,
+    () =>
+      (user?.user_type !== USER_TYPE.CASHIER && !!cashier) || user?.user_type === USER_TYPE.CASHIER,
     [cashier, user?.user_type]
   );
 

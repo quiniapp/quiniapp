@@ -17,8 +17,6 @@ import { useClockFunctions } from '@/providers/ClockProvider';
 import { usePlayDetails } from './context/MakePlaysContext';
 import LotteriesCheckboxList from './lotteries-checkbox-list';
 
-
-
 const GameTurns = () => {
   const {
     lotteries: checkedLotteries,
@@ -118,7 +116,14 @@ const GameTurns = () => {
     // Re-check every 10s — more than enough for a 10-minute threshold.
     const id = window.setInterval(check, 10_000);
     return () => clearInterval(id);
-  }, [schedulesData, isScheduleAfter, isLessThanTenMinutes, role, setIsEnabledCreateBet, setSchedules]);
+  }, [
+    schedulesData,
+    isScheduleAfter,
+    isLessThanTenMinutes,
+    role,
+    setIsEnabledCreateBet,
+    setSchedules,
+  ]);
 
   // Limpiar loterías seleccionadas que ya no están disponibles
   useEffect(() => {
