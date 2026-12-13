@@ -1,0 +1,18 @@
+# Texto con LF en el repo y en el disco, en cualquier sistema: es lo que escribe Prettier
+# (endOfLine "lf" por defecto). Sin esto, Git for Windows (core.autocrlf=true) hace checkout
+# con CRLF, Prettier lo vuelve a LF en cada commit (lint-staged) y `git status` muestra
+# archivos modificados sin diff, con el aviso "LF will be replaced by CRLF".
+* text=auto eol=lf
+
+# Binarios: sin conversión de fin de línea ni diff de texto (text=auto ya los detecta;
+# esto lo deja explícito para los formatos que usa el repo).
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.zip binary
+*.woff binary
+*.woff2 binary
