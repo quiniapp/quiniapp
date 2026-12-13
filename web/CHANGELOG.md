@@ -4,6 +4,14 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-13 (turnos y loterías según la fecha de la jugada)
+
+- **Realizar Jugadas mostraba los turnos y loterías de hoy aunque se eligiera otra fecha** (`features/make-plays/game-turns.tsx`, `fill-out-a-ticket.tsx`): el día de la semana salía siempre de la fecha actual, no del `?date=` del selector. Un domingo, sin turnos, no se podían cargar jugadas del sábado. Entre días con sorteos distintos se ofrecían los de hoy. Ahora los turnos, las loterías y su orden salen de la fecha elegida.
+  - `features/make-plays/betDate.ts` (nuevo): `resolveBetDate` es la regla de fecha que ya usaba `MakePlaysProvider` para enviar el ticket (el pasador, una fecha futura o una inválida caen a hoy). La usan el envío y las listas, así no pueden diferir. `useBetDayKey.ts` (nuevo) la lee de la URL.
+  - Al cambiar la fecha se quitan de la selección los turnos que el día nuevo no tiene (`keepAvailableSchedules`).
+  - Sin cambios en la API: `GET /schedule?day=` y `GET /lottery?day=` ya aceptaban cualquier día.
+- **Tests**: `src/__tests__/bet-date.test.ts`.
+
 ### Changed - 2026-11-24
 
 - **El parte diario dice de qué juego es** (`functions/exportDiarioPDF.ts`): el título dentro del PDF pasa de `Parte diario` a `Quiniela · Parte diario`. El nombre del archivo no cambia.

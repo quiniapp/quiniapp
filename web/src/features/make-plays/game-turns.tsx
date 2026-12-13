@@ -1,9 +1,6 @@
-import { dayParseToString } from '@helper/functions/dayDictionary';
 import { ILotteryEntityFront } from '@helper/types/lottery.type';
-import { DayKey } from '@helper/types/schedule-lottery.type';
 import { IScheduleEntityFront } from '@helper/types/schedule.type';
 import { USER_TYPE } from '@helper/types/user.type';
-import dayjs from 'dayjs';
 import { useEffect, useMemo } from 'react';
 
 import { Flex } from '@/components/flex';
@@ -16,6 +13,8 @@ import { useClockFunctions } from '@/providers/ClockProvider';
 
 import { usePlayDetails } from './context/MakePlaysContext';
 import LotteriesCheckboxList from './lotteries-checkbox-list';
+import { keepAvailableSchedules } from './betDate';
+import { useBetDayKey } from './useBetDayKey';
 
 const GameTurns = () => {
   const {
@@ -26,7 +25,6 @@ const GameTurns = () => {
     setIsEnabledCreateBet,
   } = usePlayDetails();
 
-  const today = dayjs().day();
   const handleSchedules = (schedule: IScheduleEntityFront) => {
     setSchedules((prev) => {
       const newMap = new Map(prev);
@@ -53,22 +51,23 @@ const GameTurns = () => {
   const { isScheduleAfter, isLessThanTenMinutes } = useClockFunctions();
   const { role } = useAuth();
 
-  const todayKey: DayKey = useMemo(() => dayParseToString[today], [today]);
+  // Día de la fecha elegida para la jugada, no el de hoy: un domingo se puede cargar el sábado.
+  const dayKey = useBetDayKey();
 
   // Fetch schedules y lotteries filtrados por día desde el backend
-  const { data: schedulesData = [] } = useSchedules({ day: todayKey });
-  const { data: allLotteries = [] } = useLotteries({ day: todayKey });
+  const { data: schedulesData } = useSchedules({ day: dayKey });
+  const { data: allLotteries = [] } = useLotteries({ day: dayKey });
   const { data: scheduleLotteryPerDate } = useScheduleLottery();
 
-  // Los schedules ya vienen filtrados del backend (solo los que tienen loterías hoy)
-  const schedulesAvailables = schedulesData;
+  // Los schedules ya vienen filtrados del backend (solo los que tienen loterías ese día)
+  const schedulesAvailables = schedulesData ?? [];
 
   // Filtrar loterías basadas en los turnos seleccionados
   const availableLotteries = useMemo(() => {
     // Si no hay turnos seleccionados, no mostrar loterías
     if (checkedSchedules.size === 0) return [];
 
-    const daySchedules = scheduleLotteryPerDate?.[todayKey];
+    const daySchedules = scheduleLotteryPerDate?.[dayKey];
     if (!daySchedules) return [];
 
     // Obtener IDs de loterías de todos los turnos seleccionados
@@ -83,7 +82,7 @@ const GameTurns = () => {
     // Filtrar loterías completas que están en los turnos seleccionados
     // allLotteries ya viene filtrado por día desde el backend
     return allLotteries.filter((lottery) => lotteryIds.has(lottery.lottery_id));
-  }, [checkedSchedules, scheduleLotteryPerDate, todayKey, allLotteries]);
+  }, [checkedSchedules, scheduleLotteryPerDate, dayKey, allLotteries]);
 
   useEffect(() => {
     const check = () => {
@@ -124,6 +123,12 @@ const GameTurns = () => {
     setIsEnabledCreateBet,
     setSchedules,
   ]);
+
+  // Al cambiar la fecha, limpiar los turnos seleccionados que el día nuevo no tiene
+  useEffect(() => {
+    if (!schedulesData) return;
+    setSchedules((prev) => keepAvailableSchedules(prev, schedulesData));
+  }, [schedulesData, setSchedules]);
 
   // Limpiar loterías seleccionadas que ya no están disponibles
   useEffect(() => {
