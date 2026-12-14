@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import dayjs from 'dayjs';
 import { toast } from 'react-hot-toast';
 import {
@@ -48,18 +47,10 @@ export const usePollaTicketPrinter = (onPrinted?: (bets: TicketBet[]) => void) =
   const isPlayer = role === POLLA_USER_TYPE.PLAYER;
   const isAssistant = role === POLLA_USER_TYPE.ASSISTANT;
 
-  // jsPDF se baja con el navegador ocioso: al cargar la jugada, el ticket se arma sin
-  // esperar la descarga del chunk. El Súper no imprime.
-  useEffect(() => {
-    if (isAssistant) return;
-    const preload = () => void import('jspdf').catch(() => {});
-    if (typeof requestIdleCallback === 'function') {
-      const id = requestIdleCallback(preload, { timeout: 5000 });
-      return () => cancelIdleCallback(id);
-    }
-    const id = setTimeout(preload, 2000);
-    return () => clearTimeout(id);
-  }, [isAssistant]);
+  // Sin precarga de jsPDF en idle: un `import('jspdf')` acá (2026-12, Rolldown 1.3.4)
+  // armaba un chunk que exporta `init_jspdf_es_min` sin definirlo, y todo PDF de la
+  // app fallaba al importar jsPDF. El chunk queda en la caché del service worker
+  // después del primer ticket. `npm run check:bundle` parsea cada chunk y lo detecta.
 
   const ticketDataOf = (bet: TicketBet, of: IPollaEditionEntityFront): PollaTicketData => ({
     ticket_number: bet.ticket_number,

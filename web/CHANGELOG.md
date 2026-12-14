@@ -4,6 +4,10 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-14
+
+- **`scripts/check-bundle.mjs`** (`npm run check:bundle`, también en CI): además de ciclos y presupuesto, parsea cada chunk como módulo ES y falla si alguno no parsea. En polla-web Rolldown emitió un chunk que exportaba un nombre sin definirlo: el build pasó y todos los PDF fallaban en el navegador. Web no estaba afectado (sus chunks pasan el chequeo).
+
 ### Fixed - 2026-12-13 (turnos y loterías según la fecha de la jugada)
 
 - **Realizar Jugadas mostraba los turnos y loterías de hoy aunque se eligiera otra fecha** (`features/make-plays/game-turns.tsx`, `fill-out-a-ticket.tsx`): el día de la semana salía siempre de la fecha actual, no del `?date=` del selector. Un domingo, sin turnos, no se podían cargar jugadas del sábado. Entre días con sorteos distintos se ofrecían los de hoy. Ahora los turnos, las loterías y su orden salen de la fecha elegida.
