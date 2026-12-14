@@ -4,6 +4,16 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-14 (no se imprimía ningún PDF)
+
+- **Tickets, liquidaciones y demás PDF** (`features/bets/usePollaTicketPrinter.ts`): desde el deploy del 2026-12-13, importar jsPDF fallaba con `SyntaxError: Export 'init_jspdf_es_min' is not defined in module` y no salía ningún PDF (ticket al cargar o repetir, reimpresión, liquidaciones). La precarga en idle de la fase 7 (`import('jspdf')` en el hook) hacía que Rolldown armara un chunk (`lib-esm-*`) que exporta un nombre que no define. El build pasaba y el error recién aparecía en el navegador. Se quita la precarga: el primer ticket baja el chunk de PDF y el service worker lo deja en caché para los siguientes.
+- **`scripts/check-bundle.mjs`** (`npm run check:bundle`, también en CI, web y polla-web): parsea cada chunk como módulo ES (`vm.SourceTextModule`, sin ejecutarlo) y falla si alguno no parsea. Con el código del deploy del 2026-12-13 falla en `lib-esm-*`; con este cambio pasa.
+
+### Changed - 2026-12-14 (Cargar jugada sin elegir el pago)
+
+- **Cargar jugada** (`features/make-bet/index.tsx`): "Cerrar ticket" (o Enter en la última caja) carga el ticket y lo imprime directamente, sin el diálogo Efectivo / Debe. El ticket queda Pagado (lo que hace la base cuando no recibe `payment_status`, igual que Enter en el diálogo); el del jugador sigue en Debe. Se borra `PaymentDialog.tsx`.
+- **Sin cambios**: "Repetir ticket" y "Repetir con cargo" de Administrar jugadas siguen pidiendo Efectivo o Debe.
+
 ### Changed - 2026-12-11 (por página, fase 7 del plan de rendimiento)
 
 #### `/jugadas` (y Administrar jugadas, Ventas, Premios)

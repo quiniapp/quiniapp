@@ -41,7 +41,6 @@ import {
 } from '@/components/ui/select';
 import { TicketBet, usePollaTicketPrinter } from '@/features/bets/usePollaTicketPrinter';
 import { RepeatBetDialog } from './RepeatBetDialog';
-import { PaymentDialog } from './PaymentDialog';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fmtDateTime } from '@/features/bets/format';
@@ -72,8 +71,6 @@ export const MakeBetPage = () => {
   const [identifier, setIdentifier] = useState('');
   const [numbers, setNumbers] = useState<string[]>(createEmptyPollaNumbers());
   const [repeatOpen, setRepeatOpen] = useState(false);
-  // Números listos para cerrar: mientras hay, se elige Efectivo o Debe.
-  const [closing, setClosing] = useState<string[] | null>(null);
   // Lo último que se cargó: número, fecha y hora, y estado (R10).
   const [lastTickets, setLastTickets] = useState<TicketBet[]>([]);
   const boxesRef = useRef<PollaNumberBoxesHandle>(null);
@@ -163,18 +160,15 @@ export const MakeBetPage = () => {
       return;
     }
 
-    // El jugador no elige: su ticket queda en Debe (lo cobra su pasador).
-    if (isPlayer) {
-      closeTicket(values);
-      return;
-    }
-    setClosing(values);
+    closeTicket(values, cleanIdentifier);
   };
 
-  /** Carga el ticket con el pago elegido (sin pago: el jugador, en Debe). */
-  const closeTicket = (values: string[], paymentStatus?: POLLA_PAYMENT_STATUS) => {
+  /**
+   * Carga el ticket y lo imprime, sin preguntar el pago: la base lo deja Pagado
+   * (Efectivo), salvo el del jugador, que queda en Debe (lo cobra su pasador).
+   */
+  const closeTicket = (values: string[], cleanIdentifier: string) => {
     if (!edition) return;
-    const cleanIdentifier = identifier.trim();
 
     createBet(
       {
@@ -182,11 +176,9 @@ export const MakeBetPage = () => {
         numbers: values,
         ...(target ? { polla_user_id: target.polla_user_id } : {}),
         ...(cleanIdentifier ? { identifier: cleanIdentifier } : {}),
-        ...(paymentStatus ? { payment_status: paymentStatus } : {}),
       },
       {
         onSuccess: async (bet) => {
-          setClosing(null);
           setNumbers(createEmptyPollaNumbers());
           // Listo para cargar el próximo ticket sin tocar el mouse.
           boxesRef.current?.focusFirst();
@@ -390,17 +382,6 @@ export const MakeBetPage = () => {
             </div>
           )}
         </div>
-      )}
-
-      {closing && (
-        <PaymentDialog
-          pending={isPending}
-          onChoose={(status) => closeTicket(closing, status)}
-          onClose={() => {
-            setClosing(null);
-            boxesRef.current?.focusFirst();
-          }}
-        />
       )}
 
       {repeatOpen && (
