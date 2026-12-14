@@ -10,12 +10,16 @@
  * - Ciclos: falla si dos o más chunks se importan en ciclo de forma estática.
  *   Con Rolldown un ciclo puede dar página en blanco en runtime aunque el build
  *   pase (memoria de la migración a Vite 8): por eso se chequea acá.
+ * - Chunks inválidos: falla si alguno no parsea como módulo ES. Rolldown llegó a
+ *   emitir un chunk que exporta un nombre que no define (`init_jspdf_es_min`):
+ *   el build pasa y el error recién sale al importarlo (todo PDF de polla-web).
  * - Lista los chunks diferidos más pesados (--top, 8 por defecto).
  *
  * Solo usa Node: los imports estáticos de un chunk minificado están al inicio
  * de una sentencia (`import{a as b}from"./x.js"`, `import"./y.js"`), y
  * `import("./z.js")` es dinámico y no cuenta.
  */
+import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -48,13 +52,49 @@ function listJs(dir) {
 const STATIC_IMPORT =
   /(?:^|[;}\n])\s*(?:import|export)\s*(?:[^;"'`()]*?\bfrom\s*)?["'](\.{1,2}\/[^"']+\.js)["']/g;
 
+const files = listJs(dist);
 const chunks = new Map();
-for (const file of listJs(dist)) {
+for (const file of files) {
   const code = readFileSync(file);
   const text = code.toString('utf8');
   const imports = [...text.matchAll(STATIC_IMPORT)].map((m) => toKey(resolve(dirname(file), m[1])));
   chunks.set(toKey(file), { gzip: gzipSync(code, { level: 9 }).length, imports });
 }
+
+/**
+ * Parsea cada chunk como módulo ES (`vm.SourceTextModule`, sin enlazar ni
+ * ejecutar) en un proceso aparte, porque la API pide `--experimental-vm-modules`.
+ * Los errores tempranos (un export de un nombre no definido) salen acá.
+ * Devuelve `[archivo, error]` por cada chunk que no parsea.
+ */
+function unparsableChunks(paths) {
+  const child = spawnSync(
+    process.execPath,
+    [
+      '--experimental-vm-modules',
+      '--no-warnings',
+      '-e',
+      `const vm = require('node:vm');
+       const fs = require('node:fs');
+       const errors = [];
+       for (const file of JSON.parse(fs.readFileSync(0, 'utf8'))) {
+         try {
+           new vm.SourceTextModule(fs.readFileSync(file, 'utf8'), { identifier: file });
+         } catch (error) {
+           errors.push([file, error.name + ': ' + error.message]);
+         }
+       }
+       process.stdout.write(JSON.stringify(errors));`,
+    ],
+    { input: JSON.stringify(paths), encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }
+  );
+  if (child.status !== 0) {
+    console.error(`No pude parsear los chunks: ${child.error?.message ?? child.stderr}`);
+    process.exit(2);
+  }
+  return JSON.parse(child.stdout).map(([file, error]) => [toKey(file), error]);
+}
+const invalid = unparsableChunks(files);
 
 // Entrada: el <script type="module" src> de index.html.
 const html = readFileSync(join(dist, 'index.html'), 'utf8');
@@ -134,6 +174,11 @@ if (notPreloaded.length) {
     `\nAviso: imports estáticos de la carga inicial sin modulepreload: ${notPreloaded.join(', ')}`
   );
 }
+if (invalid.length) {
+  failed = true;
+  console.error(`\nERROR: ${invalid.length} chunk(s) que no parsean como módulo ES:`);
+  for (const [file, error] of invalid) console.error(`  ${file}: ${error}`);
+}
 if (cycles.length) {
   failed = true;
   console.error(`\nERROR: ${cycles.length} ciclo(s) de imports estáticos entre chunks:`);
@@ -146,6 +191,8 @@ if (budgetKB !== undefined && initialBytes / 1024 > budgetKB) {
   );
 }
 if (!failed) {
-  console.log(`\nOK: sin ciclos${budgetKB !== undefined ? `, dentro de ${budgetKB} KB` : ''}.`);
+  console.log(
+    `\nOK: chunks válidos, sin ciclos${budgetKB !== undefined ? `, dentro de ${budgetKB} KB` : ''}.`
+  );
 }
 process.exit(failed ? 1 : 0);
