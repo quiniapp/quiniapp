@@ -13,7 +13,8 @@ export const EditionPool = ({
   edition: IPollaEditionEntityFront | undefined;
   showCount?: boolean;
 }) => {
-  if (!edition) return null;
+  // Sin edición todavía, la línea vacía: si no, aparece después y empuja la fila.
+  if (!edition) return <p aria-hidden className="h-4" />;
 
   return (
     <p className="text-xs text-muted-foreground">

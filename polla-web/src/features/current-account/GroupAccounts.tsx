@@ -5,7 +5,7 @@ import { IPollaGroupAccountEntityFront } from '@helper/polla/types/game.type';
 import { useAuth } from '@/providers/AuthContext';
 import { useGroupAccounts, useMyGroupAccounts } from '@/hooks/fetchs/usePollaData';
 import { flattenPages } from '@/hooks/useApi';
-import { EmptyState, ErrorState } from '@/components/PageHeader';
+import { EmptyState, ErrorState, LoadingState } from '@/components/PageHeader';
 import { InfiniteList } from '@/components/InfiniteList';
 import { Button } from '@/components/ui/button';
 import {
@@ -46,8 +46,10 @@ export const GroupAccountHistory = ({ mine = false }: { mine?: boolean }) => {
   if (isError && !data) return <ErrorState onRetry={() => void refetch()} />;
 
   if (rows.length === 0) {
-    return (
-      <EmptyState message={isFetching ? 'Cargando…' : 'Todavía no hay liquidaciones de grupo'} />
+    return isFetching ? (
+      <LoadingState />
+    ) : (
+      <EmptyState message="Todavía no hay liquidaciones de grupo" />
     );
   }
 

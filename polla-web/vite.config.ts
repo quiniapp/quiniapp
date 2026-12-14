@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import tailwindcss from 'tailwindcss';
 import autoprefixer from 'autoprefixer';
+import { serviceWorker } from '../scripts/sw/vite-plugin-sw.ts';
 
 // Versión visible en la app, como en QuiniApp: la fecha del último commit.
 const commitDate = (() => {
@@ -29,6 +30,50 @@ const speedInsightsSampleRate = (() => {
   return rate;
 })();
 
+/**
+ * `test` de un grupo: el módulo es de alguno de estos paquetes de node_modules
+ * (nombres o patrones de regex, como `@radix-ui/[^/]+`). El id se normaliza a
+ * `/` porque en Windows puede venir con `\`.
+ */
+const pkgs = (pattern: string) => {
+  const re = new RegExp(`/node_modules/(?:${pattern})/`);
+  return (id: string) => re.test(id.replaceAll('\\', '/'));
+};
+
+/** Radix y lo que usa por dentro (posicionamiento, bloqueo de scroll, foco). */
+const RADIX = pkgs(
+  '@radix-ui/[^/]+|@floating-ui/[^/]+|react-remove-scroll|react-remove-scroll-bar|react-style-singleton|use-callback-ref|use-sidecar|aria-hidden'
+);
+/** Primitivas chicas que piden `Button` (slot) y `Label` en el login y el layout. */
+const RADIX_EAGER = pkgs('@radix-ui/react-(?:slot|label|primitive|compose-refs)');
+
+/**
+ * Chunks propios de las dependencias grandes, para que se cacheen aparte del
+ * código de la app. Cada grupo toma solo los paquetes que nombra
+ * (`includeDependenciesRecursively: false`) y el resto queda al reparto
+ * automático de Rolldown, junto a quien lo usa. Antes los grupos arrastraban
+ * sus dependencias: `query-vendor` dejaba la mitad de query-core en la entrada.
+ * `scripts/check-bundle.mjs` verifica que no se armen ciclos entre chunks.
+ */
+const VENDOR_GROUPS = [
+  { name: 'react-vendor', test: pkgs('react|react-dom|scheduler') },
+  { name: 'router-vendor', test: pkgs('react-router|react-router-dom|cookie|set-cookie-parser') },
+  { name: 'query-vendor', test: pkgs('@tanstack/(?:query-core|react-query)') },
+  {
+    // Sin las primitivas de la carga inicial: con ellas adentro, todo Radix
+    // (select, dialog, tooltip…) entraba en la carga inicial.
+    name: 'radix-vendor',
+    test: (id: string) => RADIX(id) && !RADIX_EAGER(id),
+  },
+  // Diferido, al generar un PDF. html2canvas, canvg y dompurify los importa de
+  // forma dinámica (para `.html()` y SVG) y quedan en chunks que no se piden.
+  { name: 'pdf-vendor', test: pkgs('jspdf|jspdf-autotable') },
+].map((group) => ({ ...group, includeDependenciesRecursively: false }));
+
+// Service worker (scripts/sw/): encendido salvo que el build corra con
+// ENABLE_SW=false, que publica un sw.js que se desregistra y borra las cachés.
+const enableServiceWorker = process.env.ENABLE_SW !== 'false';
+
 export default defineConfig({
   define: {
     __COMMIT_DATE__: JSON.stringify(commitDate),
@@ -37,9 +82,21 @@ export default defineConfig({
     // no de los .env. Sin la variable, el paquete queda fuera del bundle.
     __ENABLE_SPEED_INSIGHTS__: JSON.stringify(process.env.ENABLE_SPEED_INSIGHTS === 'true'),
     __SPEED_INSIGHTS_SAMPLE_RATE__: JSON.stringify(speedInsightsSampleRate),
+    __ENABLE_SW__: JSON.stringify(enableServiceWorker),
   },
 
-  plugins: [react()],
+  plugins: [
+    react(),
+    serviceWorker({
+      enabled: enableServiceWorker,
+      exclude: [
+        // Lo del PDF se guarda en caché recién cuando se usa.
+        /^assets\/(?:pdf-vendor|jspdf\.es\.min|html2canvas|index\.es|purify\.es)-/,
+        // Íconos de instalación (hasta 176 KB): el navegador los pide al instalar.
+        /^icons\/(?!favicon-)/,
+      ],
+    }),
+  ],
 
   css: {
     postcss: {
@@ -73,18 +130,15 @@ export default defineConfig({
     terserOptions: {
       compress: { drop_console: true, drop_debugger: true },
     },
-    // Vite 8 (Rolldown) ya no acepta `manualChunks` como objeto: cada grupo
-    // toma los módulos de esos paquetes, y sus dependencias van con ellos.
+    // Reparto de chunks de Rolldown (Vite 8): grupos de VENDOR_GROUPS.
     rolldownOptions: {
       output: {
-        codeSplitting: {
-          groups: [
-            { name: 'react-vendor', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
-            { name: 'router-vendor', test: /node_modules[\\/]react-router(-dom)?[\\/]/ },
-            { name: 'query-vendor', test: /node_modules[\\/]@tanstack[\\/]react-query[\\/]/ },
-            { name: 'radix-vendor', test: /node_modules[\\/]@radix-ui[\\/]/ },
-          ],
-        },
+        codeSplitting: { groups: VENDOR_GROUPS },
+        // Con includeDependenciesRecursively: false, Rolldown pide respetar el
+        // orden de ejecución del código fuente entre chunks: sin esto, el
+        // CommonJS de un chunk puede no estar inicializado cuando otro lo llama
+        // (página en blanco; ver la config de web).
+        strictExecutionOrder: true,
       },
     },
     chunkSizeWarningLimit: 500,

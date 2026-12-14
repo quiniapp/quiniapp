@@ -6,7 +6,6 @@ import SettlementPayrollTable from '@/components/settlement-payroll-table';
 
 import IsRoleCashier from '@/components/is-role-cashier';
 import { useCalculateCurrentAccount } from '@/hooks/mutations/current-account/useCalculateCurrentAccount';
-import { useSearchParams } from 'react-router-dom';
 
 import toast from 'react-hot-toast';
 import { USER_TYPE } from '@helper/types/user.type';
@@ -16,6 +15,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { LoadingState } from '@/components/molecules/LoadingState';
 import { useCurrentAccountDate } from './useCurrentAccountDate';
+import { useCurrentAccountGroupId } from './groupScope';
 import { exportDiario } from './handlers/exportDiario';
 import { exportLiquidacion, loadLiquidationAccounts } from './handlers/exportLiquidacion';
 import { PageWrapper } from '@/components/wrapper/PageWrapper';
@@ -34,14 +34,14 @@ const CurrentAccountContent = () => {
   const { role, organizationId } = useAuth();
   // Las carpetas por grupo del ZIP de liquidaciones.
   const { data: groups } = useGroups(organizationId, role);
-  const [searchParams] = useSearchParams();
   const { mutate: calculateCurrentAccount } = useCalculateCurrentAccount();
   const [printing, setPrinting] = useState(false);
   // Cuentas del modal de "Exportar liquidación" (abierto si no es null).
   const [exportAccounts, setExportAccounts] = useState<ICurrentAccountEntityFront[] | null>(null);
+  const group_id = useCurrentAccountGroupId();
   // La URL siempre lleva la fecha (la última liquidación o hoy); null mientras se resuelve.
-  const date = useCurrentAccountDate();
-  const group_id = searchParams.get('group_id');
+  // El pasador no la espera: su tabla pide la última cuenta liquidada sin fecha.
+  const date = useCurrentAccountDate(group_id, role !== USER_TYPE.CASHIER);
 
   const handleUpdateCurrentAccount = () => {
     calculateCurrentAccount(date, {
@@ -72,8 +72,8 @@ const CurrentAccountContent = () => {
   };
   const handlePrintDiaryLiquidation = () => exportDiario(queryClient, date, setPrinting);
 
-  if (!date) return <LoadingState />;
   if (role === USER_TYPE.CASHIER) return <CurrentAcoountByUserTable />;
+  if (!date) return <LoadingState />;
   return (
     <PageWrapper>
       <HeaderSection title={'Cuenta Corriente'}>

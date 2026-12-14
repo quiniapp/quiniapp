@@ -51,6 +51,14 @@ jobs:
       - name: Build web
         run: npm run build --workspace=web
 
+      # Carga inicial (JS gzip) dentro del presupuesto y sin ciclos entre chunks:
+      # con Rolldown un ciclo da página en blanco aunque el build pase.
+      - name: Bundle polla-web
+        run: npm run check:bundle --workspace=polla-web
+
+      - name: Bundle web
+        run: npm run check:bundle --workspace=web
+
       # Al final: `tsc` de la API escribe los .js junto a los .ts (también en helper/).
       - name: Build API
         run: npm run build --workspace=api

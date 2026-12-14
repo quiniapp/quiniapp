@@ -47,7 +47,8 @@ export const InfiniteList = ({
 
       <div ref={sentinelRef} aria-hidden className="h-px" />
 
-      <div className="py-3 text-center text-xs text-muted-foreground">
+      {/* Alto fijo: con o sin texto ("Cargando…", "50 de 120") ocupa lo mismo. */}
+      <div className="flex h-10 items-center justify-center text-xs text-muted-foreground">
         {isFetchingNextPage
           ? 'Cargando…'
           : totalCount > 0

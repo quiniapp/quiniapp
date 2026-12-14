@@ -4,7 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import { POLLA_TICKET_SEARCH } from '@helper/polla/types/game.type';
 import { POLLA_USER_TYPE } from '@helper/polla/types/user.type';
 import { useAuth } from '@/providers/AuthContext';
-import { useBets, useRefreshBets } from '@/hooks/fetchs/usePollaData';
+import { useBets, useRefreshBets, useWinnersLoading } from '@/hooks/fetchs/usePollaData';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { flattenPages } from '@/hooks/useApi';
 import { Button } from '@/components/ui/button';
@@ -37,6 +37,7 @@ export const BetsPage = () => {
     limit: 5,
     fetchMore: false,
   });
+  const winnersLoading = useWinnersLoading(editionId);
 
   // El jugador ve lo cargado al entrar; el resto, además, "Actualizar", la
   // fecha de carga y el PDF.
@@ -109,12 +110,12 @@ export const BetsPage = () => {
 
   return (
     <div>
-      <WinnersBanner editionId={editionId} />
-
       {/* Los controles ocupan el ancho completo en mobile y se acomodan en
           línea desde sm: en 320px cualquier ancho fijo desborda. */}
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-        <div className="flex min-w-0 flex-col gap-1 sm:min-w-[260px]">
+        {/* Ancho fijo desde sm: con el ancho del rótulo, la fila cambiaba de alto al
+            llegar la edición y empujaba la lista. El rótulo largo se trunca. */}
+        <div className="flex min-w-0 flex-col gap-1 sm:w-[440px] sm:max-w-full">
           <Label>Edición</Label>
           <EditionSelect {...editionSelect} />
           <EditionPool edition={selectedEdition} />
@@ -205,10 +206,11 @@ export const BetsPage = () => {
         )}
       </div>
 
+      <WinnersBanner editionId={editionId} />
       <BetsList
-        rows={rows}
+        rows={winnersLoading ? [] : rows}
         totalCount={totalCount}
-        isFetching={isFetching}
+        isFetching={isFetching || winnersLoading}
         hasNextPage={Boolean(hasNextPage)}
         isFetchingNextPage={isFetchingNextPage}
         fetchNextPage={fetchNextPage}

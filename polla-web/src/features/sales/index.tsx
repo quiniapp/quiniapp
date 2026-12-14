@@ -126,7 +126,7 @@ export const SalesPage = () => {
           </div>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-1 sm:min-w-[260px]">
+        <div className="flex min-w-0 flex-col gap-1 sm:w-[440px] sm:max-w-full">
           <Label>Edición</Label>
           <EditionSelect {...editionSelect} />
           <EditionPool edition={selectedEdition} />

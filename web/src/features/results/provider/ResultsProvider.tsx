@@ -17,6 +17,9 @@ export const ResultsProvider: React.FC<React.PropsWithChildren> = ({ children })
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [isOpenDeleteResult, setIsOpenDeleteResult] = useState<boolean>(false);
   const [results, setResults] = useState<string[]>(Array(20).fill(''));
+  // Los inputs guardan su propio valor mientras se tipea; al reemplazar los resultados
+  // (fetch o limpieza) se remontan con esta versión como parte de la key.
+  const [resultsVersion, setResultsVersion] = useState(0);
   const [selectedSchedule, setSelectedSchedule] = useState<string | undefined>();
   const [scheduleWinners, setScheduleWinners] = useState<string | undefined>(undefined);
   const [selectedLottery, setSelectedLottery] = useState<string | undefined>();
@@ -111,7 +114,15 @@ export const ResultsProvider: React.FC<React.PropsWithChildren> = ({ children })
       );
     }
     setOnEdit(false);
-  }, [selectedSchedule, selectedLottery, results, selectedDate, getResults, createResults, updateResults]);
+  }, [
+    selectedSchedule,
+    selectedLottery,
+    results,
+    selectedDate,
+    getResults,
+    createResults,
+    updateResults,
+  ]);
 
   const handleDeleteResult = useCallback(() => {
     if (getResults?.results_id)
@@ -151,14 +162,23 @@ export const ResultsProvider: React.FC<React.PropsWithChildren> = ({ children })
       } else {
         setResults(Array(20).fill(''));
       }
+      setResultsVersion((v) => v + 1);
     }
     setOnEdit(false);
-  }, [isSuccess, selectedLottery, selectedDate, selectedSchedule, isOpenDeleteResult, getResults?.results]);
+  }, [
+    isSuccess,
+    selectedLottery,
+    selectedDate,
+    selectedSchedule,
+    isOpenDeleteResult,
+    getResults?.results,
+  ]);
 
   const value: ResultsContextType = useMemo(
     () => ({
       // State
       results,
+      resultsVersion,
       selectedSchedule,
       selectedLottery,
       selectedDate,
@@ -194,6 +214,7 @@ export const ResultsProvider: React.FC<React.PropsWithChildren> = ({ children })
     }),
     [
       results,
+      resultsVersion,
       selectedSchedule,
       selectedLottery,
       selectedDate,

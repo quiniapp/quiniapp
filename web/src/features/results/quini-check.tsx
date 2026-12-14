@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Ticket } from 'lucide-react';
 import { useResults } from './context/ResultsContext';
 import { RadioGroupSection } from './components/RadioGroupSection';
@@ -16,11 +17,15 @@ const QuiniChecks = () => {
   const { lotteries, handleLotterySelect } = useResults();
 
   // Transform lotteries to match RadioItem interface
-  const lotteryItems: QuiniItem[] = (lotteries ?? []).map((lottery) => ({
-    ...lottery,
-    id: lottery.lottery_id,
-    label: lottery.name,
-  }));
+  const lotteryItems: QuiniItem[] = useMemo(
+    () =>
+      (lotteries ?? []).map((lottery) => ({
+        ...lottery,
+        id: lottery.lottery_id,
+        label: lottery.name,
+      })),
+    [lotteries]
+  );
 
   return (
     <RadioGroupSection

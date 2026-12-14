@@ -20,9 +20,12 @@ import customParseFormat from 'dayjs/plugin/customParseFormat';
 import { useClock, useClockFunctions } from '@/providers/ClockProvider';
 import { useAuth } from '@/contexts/AuthContext';
 import { IBetTable } from '@helper/request/ticket.request';
+import { Skeleton } from '@/components/ui/skeleton';
 
 dayjs.extend(customParseFormat);
 const toHHMMSS = (t: string) => (t.length === 5 ? `${t}:00` : t);
+// Las organizaciones tienen entre 5 y 7 turnos.
+const SCHEDULE_PLACEHOLDERS = Array.from({ length: 6 }, (_, i) => i);
 interface BasicModalProps {
   isOpen: boolean;
   title: string;
@@ -74,7 +77,6 @@ const RepeatTicketModal = ({ isOpen, title, onClose, handleRecreateBet }: BasicM
     return map;
   }, [lotteries]);
 
-
   const disabledSchedules = useMemo(() => {
     if (!isCashier) return new Set<string>();
     const set = new Set<string>();
@@ -108,7 +110,14 @@ const RepeatTicketModal = ({ isOpen, title, onClose, handleRecreateBet }: BasicM
         return { ...b, amount, scheduleLottery: newSL };
       })
       .filter((b) => b.scheduleLottery.length > 0);
-  }, [repeatBets, scheduleLotteriesToPlay, schedulesById, lotteriesById, disabledSchedules, customAmount]);
+  }, [
+    repeatBets,
+    scheduleLotteriesToPlay,
+    schedulesById,
+    lotteriesById,
+    disabledSchedules,
+    customAmount,
+  ]);
 
   const selectedTotal = useMemo(() => {
     return selectedBets.reduce((acc, b) => {
@@ -155,103 +164,102 @@ const RepeatTicketModal = ({ isOpen, title, onClose, handleRecreateBet }: BasicM
     setScheduleLotteriesToPlay(new Map());
   };
 
-useEffect(() => {
-  // Solo ejecutar cuando cambia el ticket o cuando se cargan por primera vez los datos necesarios
-  if (!data || !scheduleLottery || !schedules || !lotteriesById || lotteriesById.size === 0) {
-    // Limpiar cuando no hay ticket
-    if (!data) {
-      setRepeatBets(new Map());
-      setScheduleLotteriesToPlay(new Map());
-    }
-    return;
-  }
-
-  const betsByKey = new Map<string, IBetTable>();
-  const selectedBySchedule = new Map<string, Set<string>>();
-
-  // 1. Crear índice de schedules por ID para búsqueda rápida
-  const schedulesMap = new Map<string, IScheduleEntityFront>();
-  schedules.forEach((sch) => schedulesMap.set(sch.schedule_id, sch));
-
-  // 2. Procesar cada bet usando bet_order como clave única
-  for (const bet of data.bets) {
-    // Usar bet_order como clave única (cada bet_order representa una jugada original)
-    const betKey = String(bet.bet_order);
-
-    // Si ya procesamos esta jugada, saltearla (evitar duplicados)
-    if (betsByKey.has(betKey)) continue;
-
-    // 3. Regenerar scheduleLottery basándose en las lotteries de ESTA bet que ESTÁN DISPONIBLES ahora
-    const newScheduleLottery: IBetTable['scheduleLottery'] = [];
-
-    // Iterar sobre los schedules que estaban en ESTA bet específica
-    for (const sl of bet.scheduleLottery) {
-      const originalSchId = sl.schedule.schedule_id;
-      const originalLotteryIds = new Set(sl.lotteries.map((l) => l.lottery_id));
-
-      // Obtener las lotteries disponibles AHORA para este schedule
-      const availableLotteryIds = scheduleLottery[todayKey]?.[originalSchId] ?? [];
-
-      // Intersección: lotteries de esta bet que están disponibles AHORA
-      const matchingLotteryIds = availableLotteryIds.filter((id) => originalLotteryIds.has(id));
-
-      // Si no hay coincidencias, saltar este schedule
-      if (matchingLotteryIds.length === 0) continue;
-
-      // Obtener el schedule actual
-      const currentSchedule = schedulesMap.get(originalSchId);
-      if (!currentSchedule) continue;
-
-      // Mapear IDs a objetos completos usando lotteriesById
-      const lotteries = matchingLotteryIds
-        .map((lotId) => lotteriesById.get(lotId))
-        .filter((lot): lot is ILotteryEntityFront => lot !== undefined);
-
-      if (lotteries.length === 0) continue;
-
-      newScheduleLottery.push({
-        schedule: currentSchedule,
-        lotteries: lotteries,
-      });
+  useEffect(() => {
+    // Solo ejecutar cuando cambia el ticket o cuando se cargan por primera vez los datos necesarios
+    if (!data || !scheduleLottery || !schedules || !lotteriesById || lotteriesById.size === 0) {
+      // Limpiar cuando no hay ticket
+      if (!data) {
+        setRepeatBets(new Map());
+        setScheduleLotteriesToPlay(new Map());
+      }
+      return;
     }
 
-    // 4. Crear la apuesta con campos básicos y scheduleLottery regenerado
-    const basicBet: IBetTable = {
-      bet_order: bet.bet_order,
-      number: bet.number,
-      amount: bet.amount,
-      place: bet.place,
-      with: bet.with ?? null,
-      position: bet.position ?? null,
-      scheduleLottery: newScheduleLottery,
-    };
+    const betsByKey = new Map<string, IBetTable>();
+    const selectedBySchedule = new Map<string, Set<string>>();
 
-    betsByKey.set(betKey, basicBet);
-  }
+    // 1. Crear índice de schedules por ID para búsqueda rápida
+    const schedulesMap = new Map<string, IScheduleEntityFront>();
+    schedules.forEach((sch) => schedulesMap.set(sch.schedule_id, sch));
 
-  // 5. Pre-seleccionar solo las lotteries que están en newScheduleLottery (ya filtradas)
-  for (const bet of betsByKey.values()) {
-    for (const sl of bet.scheduleLottery) {
-      const schId = sl.schedule.schedule_id;
+    // 2. Procesar cada bet usando bet_order como clave única
+    for (const bet of data.bets) {
+      // Usar bet_order como clave única (cada bet_order representa una jugada original)
+      const betKey = String(bet.bet_order);
 
-      // Saltar schedules deshabilitados
-      if (disabledSchedules.has(schId)) continue;
+      // Si ya procesamos esta jugada, saltearla (evitar duplicados)
+      if (betsByKey.has(betKey)) continue;
 
-      if (!selectedBySchedule.has(schId)) {
-        selectedBySchedule.set(schId, new Set());
+      // 3. Regenerar scheduleLottery basándose en las lotteries de ESTA bet que ESTÁN DISPONIBLES ahora
+      const newScheduleLottery: IBetTable['scheduleLottery'] = [];
+
+      // Iterar sobre los schedules que estaban en ESTA bet específica
+      for (const sl of bet.scheduleLottery) {
+        const originalSchId = sl.schedule.schedule_id;
+        const originalLotteryIds = new Set(sl.lotteries.map((l) => l.lottery_id));
+
+        // Obtener las lotteries disponibles AHORA para este schedule
+        const availableLotteryIds = scheduleLottery[todayKey]?.[originalSchId] ?? [];
+
+        // Intersección: lotteries de esta bet que están disponibles AHORA
+        const matchingLotteryIds = availableLotteryIds.filter((id) => originalLotteryIds.has(id));
+
+        // Si no hay coincidencias, saltar este schedule
+        if (matchingLotteryIds.length === 0) continue;
+
+        // Obtener el schedule actual
+        const currentSchedule = schedulesMap.get(originalSchId);
+        if (!currentSchedule) continue;
+
+        // Mapear IDs a objetos completos usando lotteriesById
+        const lotteries = matchingLotteryIds
+          .map((lotId) => lotteriesById.get(lotId))
+          .filter((lot): lot is ILotteryEntityFront => lot !== undefined);
+
+        if (lotteries.length === 0) continue;
+
+        newScheduleLottery.push({
+          schedule: currentSchedule,
+          lotteries: lotteries,
+        });
       }
 
-      for (const lot of sl.lotteries) {
-        selectedBySchedule.get(schId)!.add(lot.lottery_id);
+      // 4. Crear la apuesta con campos básicos y scheduleLottery regenerado
+      const basicBet: IBetTable = {
+        bet_order: bet.bet_order,
+        number: bet.number,
+        amount: bet.amount,
+        place: bet.place,
+        with: bet.with ?? null,
+        position: bet.position ?? null,
+        scheduleLottery: newScheduleLottery,
+      };
+
+      betsByKey.set(betKey, basicBet);
+    }
+
+    // 5. Pre-seleccionar solo las lotteries que están en newScheduleLottery (ya filtradas)
+    for (const bet of betsByKey.values()) {
+      for (const sl of bet.scheduleLottery) {
+        const schId = sl.schedule.schedule_id;
+
+        // Saltar schedules deshabilitados
+        if (disabledSchedules.has(schId)) continue;
+
+        if (!selectedBySchedule.has(schId)) {
+          selectedBySchedule.set(schId, new Set());
+        }
+
+        for (const lot of sl.lotteries) {
+          selectedBySchedule.get(schId)!.add(lot.lottery_id);
+        }
       }
     }
-  }
 
-  setRepeatBets(betsByKey);
-  setScheduleLotteriesToPlay(selectedBySchedule);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [data, ticketNumber]);
-
+    setRepeatBets(betsByKey);
+    setScheduleLotteriesToPlay(selectedBySchedule);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, ticketNumber]);
 
   useEffect(() => {
     setScheduleLotteriesToPlay((prev) => {
@@ -286,7 +294,7 @@ useEffect(() => {
                 setCustomAmount(null);
               }}
               className="w-full sm:w-64"
-              inputMode='numeric'
+              inputMode="numeric"
               placeholder="Ingrese el número de ticket"
             />
             <Text size="sm" weight="medium" className="text-slate-200 whitespace-nowrap">
@@ -305,7 +313,13 @@ useEffect(() => {
         {/* Grid de Quiniela Fieldsets - Responsive */}
         <div className="mb-4 sm:mb-6">
           <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-3">
-            {(schedules ?? []).map((sch) => {
+            {/* Mientras llegan los turnos se reserva su lugar: si no, la grilla aparece
+                tarde y empuja el bloque de Total (era el mayor CLS de mobile). */}
+            {(!schedules || !scheduleLottery) &&
+              SCHEDULE_PLACEHOLDERS.map((i) => (
+                <Skeleton key={i} className="h-[220px] rounded-lg" aria-hidden />
+              ))}
+            {(schedules && scheduleLottery ? schedules : []).map((sch) => {
               const isDisabled = disabledSchedules.has(sch.schedule_id);
               const availableRaw = scheduleLottery?.[todayKey]?.[sch.schedule_id] ?? [];
               const available = isDisabled ? [] : availableRaw;
@@ -322,7 +336,9 @@ useEffect(() => {
                   namePrefix={`repeat-${sch.schedule_id}`}
                   schedule={sch}
                   availableLotteryIds={available}
-                  selectedLotteryIds={scheduleLotteriesToPlay.get(sch.schedule_id) ?? new Set<string>()}
+                  selectedLotteryIds={
+                    scheduleLotteriesToPlay.get(sch.schedule_id) ?? new Set<string>()
+                  }
                   onToggleLottery={(lotId) => handleToggleLottery(sch.schedule_id, lotId)}
                   onToggleAll={(checked) =>
                     handleToggleAllForSchedule(sch.schedule_id, availableRaw, checked)
@@ -389,7 +405,8 @@ useEffect(() => {
                     <TableCell className="whitespace-normal break-words text-sm">
                       {bet.scheduleLottery.map((lotSched, idx) => (
                         <span key={idx} className="block mb-1">
-                          {lotSched.schedule.name} - [{lotSched.lotteries.map((lot) => lot.name).join(', ')}]
+                          {lotSched.schedule.name} - [
+                          {lotSched.lotteries.map((lot) => lot.name).join(', ')}]
                         </span>
                       ))}
                     </TableCell>
@@ -452,7 +469,8 @@ useEffect(() => {
                   <div className="space-y-0.5">
                     {bet.scheduleLottery.map((lotSched, idx) => (
                       <Text key={idx} size="xs" className="text-slate-300 block">
-                        {lotSched.schedule.name} - [{lotSched.lotteries.map((lot) => lot.name).join(', ')}]
+                        {lotSched.schedule.name} - [
+                        {lotSched.lotteries.map((lot) => lot.name).join(', ')}]
                       </Text>
                     ))}
                   </div>

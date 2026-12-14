@@ -245,6 +245,22 @@ describe('zipFiles', () => {
     expect(files['raiz/Grupo 3 - Peñarol 15-11-2026/a.pdf']).toEqual(pdf);
     expect(strFromU8(files['raiz/Sin grupo 15-11-2026/b.pdf'])).toBe('hola');
   });
+
+  it('las imágenes van sin recomprimir y el resto comprimido', async () => {
+    const png = new Uint8Array(4096).fill(7);
+    const pdf = new Uint8Array(4096).fill(7);
+    const blob = await zipFiles([
+      { path: 'raiz/a.png', data: png },
+      { path: 'raiz/b.pdf', data: pdf },
+    ]);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    // El ZIP guarda el PNG entero (4 KB) y el PDF repetitivo comprimido a casi nada.
+    expect(bytes.length).toBeGreaterThan(4096);
+    expect(bytes.length).toBeLessThan(4096 + 600);
+    const files = unzipSync(bytes);
+    expect(files['raiz/a.png']).toEqual(png);
+    expect(files['raiz/b.pdf']).toEqual(pdf);
+  });
 });
 
 describe('shouldZipImages: el límite de la hoja de compartir', () => {

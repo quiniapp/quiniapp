@@ -141,7 +141,7 @@ export const PrizesPage = () => {
       <PageHeader description={description} />
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-        <div className="flex min-w-0 flex-col gap-1 sm:min-w-[260px]">
+        <div className="flex min-w-0 flex-col gap-1 sm:w-[440px] sm:max-w-full">
           <Label>Edición</Label>
           <EditionSelect {...editionSelect} />
           <EditionPool edition={selectedEdition} />

@@ -1,15 +1,13 @@
 import dayjs from 'dayjs';
 import 'dayjs/locale/es';
-import { es } from 'react-day-picker/locale';
 import { CalendarIcon } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
-const Calendar = lazy(() =>
-  import('@/components/ui/calendar').then((m) => ({ default: m.Calendar }))
-);
+// El calendario (react-day-picker y date-fns) baja recién al abrir el popover.
+const Calendar = lazy(() => import('@/components/button/SelectDayCalendar'));
 import { cn } from '@/lib/utils';
 
 interface SelectDayToSearchProps {
@@ -64,7 +62,6 @@ export function SelectDayToSearch({
             selected={date}
             defaultMonth={date}
             onSelect={handleSelect}
-            locale={es}
             endMonth={toDate}
             disabled={{ after: toDate }}
             weekStartsOn={0}

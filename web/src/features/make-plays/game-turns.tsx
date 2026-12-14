@@ -1,7 +1,7 @@
 import { ILotteryEntityFront } from '@helper/types/lottery.type';
 import { IScheduleEntityFront } from '@helper/types/schedule.type';
 import { USER_TYPE } from '@helper/types/user.type';
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 
 import { Flex } from '@/components/flex';
 import { useAuth } from '@/contexts/AuthContext';
@@ -11,43 +11,46 @@ import { useSchedules } from '@/hooks/fetchs/schedule/useSchedules';
 import { useScheduleLottery } from '@/hooks/fetchs/schedule-lottery/useScheduleLottery';
 import { useClockFunctions } from '@/providers/ClockProvider';
 
-import { usePlayDetails } from './context/MakePlaysContext';
+import { useMakePlaysActions, useMakePlaysSelection } from './context/MakePlaysContext';
 import LotteriesCheckboxList from './lotteries-checkbox-list';
 import { keepAvailableSchedules } from './betDate';
 import { useBetDayKey } from './useBetDayKey';
 
 const GameTurns = () => {
-  const {
-    lotteries: checkedLotteries,
-    schedules: checkedSchedules,
-    setLotteries,
-    setSchedules,
-    setIsEnabledCreateBet,
-  } = usePlayDetails();
+  const { lotteries: checkedLotteries, schedules: checkedSchedules } = useMakePlaysSelection();
+  const { setLotteries, setSchedules, setIsEnabledCreateBet } = useMakePlaysActions();
 
-  const handleSchedules = (schedule: IScheduleEntityFront) => {
-    setSchedules((prev) => {
-      const newMap = new Map(prev);
-      if (newMap.has(schedule.schedule_id)) {
-        newMap.delete(schedule.schedule_id);
-      } else {
-        newMap.set(schedule.schedule_id, schedule);
-      }
-      return newMap;
-    });
-  };
+  // Estables (los setters lo son): las opciones memoizadas de los desplegables no se
+  // re-renderizan cuando cambia otra.
+  const handleSchedules = useCallback(
+    (schedule: IScheduleEntityFront) => {
+      setSchedules((prev) => {
+        const newMap = new Map(prev);
+        if (newMap.has(schedule.schedule_id)) {
+          newMap.delete(schedule.schedule_id);
+        } else {
+          newMap.set(schedule.schedule_id, schedule);
+        }
+        return newMap;
+      });
+    },
+    [setSchedules]
+  );
 
-  const handleLotteries = (lottery: ILotteryEntityFront) => {
-    setLotteries((prev) => {
-      const newMap = new Map(prev);
-      if (newMap.has(lottery.lottery_id)) {
-        newMap.delete(lottery.lottery_id);
-      } else {
-        newMap.set(lottery.lottery_id, lottery);
-      }
-      return newMap;
-    });
-  };
+  const handleLotteries = useCallback(
+    (lottery: ILotteryEntityFront) => {
+      setLotteries((prev) => {
+        const newMap = new Map(prev);
+        if (newMap.has(lottery.lottery_id)) {
+          newMap.delete(lottery.lottery_id);
+        } else {
+          newMap.set(lottery.lottery_id, lottery);
+        }
+        return newMap;
+      });
+    },
+    [setLotteries]
+  );
   const { isScheduleAfter, isLessThanTenMinutes } = useClockFunctions();
   const { role } = useAuth();
 

@@ -51,3 +51,13 @@ export const USER_ACTIVITY_EVENTS = [
  * Este token se usa para obtener nuevos access tokens
  */
 export const REFRESH_TOKEN_DURATION_MS = 30 * 24 * 60 * 60 * 1000; // 30 días
+
+/**
+ * Cookie de pista de sesión, legible desde JS (las del token son httpOnly). No
+ * lleva el token: su valor es hasta cuándo vale el access token (epoch en ms).
+ * La pone la API en login y refresh, dura lo mismo que el refresh token y se
+ * borra en logout. Con ella el arranque de la web sabe, antes de cargar React,
+ * si llamar a validate (access vigente), a refresh (vencido) o a nada (sin
+ * sesión). Si un refresh es rechazado, la web la borra.
+ */
+export const SESSION_HINT_COOKIE = 'qa_hint';

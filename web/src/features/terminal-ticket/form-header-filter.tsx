@@ -15,7 +15,7 @@ import { Text } from '@/components/atoms/Text';
 import { SelectDayToSearch } from '@/components/button/SelectDayToSearch';
 
 import IsRoleCashier from '@/components/is-role-cashier';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useUsers } from '@/hooks/fetchs/users/useUsers';
 import { useGroups } from '@/hooks/fetchs/organization/useGroups';
 import { useGroupUsers } from '@/hooks/fetchs/users/useGroupUsers';
@@ -71,9 +71,6 @@ const FormHeaderFilter = () => {
     setFilter(value);
   };
 
-  useEffect(() => {
-    setDate();
-  }, []);
   return (
     <FlexCol className={'sm:flex-row mb-1 sm:mb-4 w-full gap-1 sm:gap-3'}>
       <Fieldset

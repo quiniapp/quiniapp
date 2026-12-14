@@ -11,9 +11,12 @@ interface TerminalTicketProviderProps {
 
 export const TerminalTicketProvider = ({ children }: TerminalTicketProviderProps) => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const[payTicket, setPayTicket] = useState<undefined|boolean>()
+  const [payTicket, setPayTicket] = useState<undefined | boolean>();
   // Get values from search params
-  const date = searchParams.get('date') ?? undefined;
+  // Sin `?date=`, hoy. Antes un efecto de form-header-filter escribía la fecha en la URL al
+  // montar: la tabla pedía los tickets dos veces (sin fecha y con hoy) y el historial sumaba
+  // una entrada.
+  const date = searchParams.get('date') ?? dayjs().format('YYYY-MM-DD');
   const cashier_id = searchParams.get('cashier_id') ?? undefined;
   const group_id = searchParams.get('group_id') ?? undefined;
   const filterParam = searchParams.get('filter') ?? 'all';
@@ -29,7 +32,6 @@ export const TerminalTicketProvider = ({ children }: TerminalTicketProviderProps
   const paid = filter === 'paid' ? true : undefined;
   const not_paid = filter === 'not_paid' ? true : undefined;
 
-  
   // Setters
   const setDate = useCallback(
     (newDate?: string) => {

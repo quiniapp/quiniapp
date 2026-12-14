@@ -4,6 +4,129 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-11 (por página, fase 7 del plan de rendimiento)
+
+#### `/jugadas` (y Administrar jugadas, Ventas, Premios)
+- **Edición sin esperar a la URL** (`features/bets/useBetsEdition.ts`, `lib/editionSelect.ts`): sin `polla_edition_id` en la URL, la pantalla esperaba a que un efecto escribiera la edición preferida y al render siguiente para pedir jugadas y ganadores. `effectiveEditionId` (nuevo) devuelve la de la URL o la preferida de lo cargado, y las queries arrancan en el mismo render en que llegan las ediciones. El efecto sigue dejándola en la URL.
+- **`features/bets/BetsList.tsx`**: se monta solo la variante del viewport (`hooks/useMediaQuery.ts`, nuevo: `useIsDesktop`, breakpoint `md`); antes se renderizaban las tarjetas y la planilla y CSS ocultaba una. Filas memoizadas (`BetCard`, `BetRow`): cargar otra página no re-renderiza las que ya estaban.
+- **Tests**: `effectiveEditionId` en `src/__tests__/bets/edition-select.test.ts`.
+
+#### `/cargar-jugada` (y Administrar jugadas)
+- **jsPDF con el navegador ocioso** (`features/bets/usePollaTicketPrinter.ts`): el chunk de PDF se baja con `requestIdleCallback` (respaldo `setTimeout` de 2 s) al montar la pantalla, salvo para el Súper, que no imprime. Al cargar la jugada, el ticket ya no espera la descarga.
+- Antes de armar el PDF se cede el hilo (`lib/yieldToMain.ts`, nuevo): primero se pinta lo que dejó la carga (formulario limpio, último ticket).
+
+#### `/cuenta-corriente`
+- **ZIP de liquidaciones por partes** (`lib/liquidationZip.ts`): `zipSync` comprimía todo en una sola tarea larga y la página no respondía hasta el final. Ahora `zipFiles` usa el `Zip` en streaming de fflate con un archivo por tarea, cediendo el hilo entre uno y otro. Las imágenes (`.png`, `.jpg`, `.webp`) van sin recomprimir (`ZipPassThrough`): ya vienen comprimidas y recomprimirlas solo gastaba CPU.
+- **"Pollas a liquidar" precargada al arrancar** (`lib/routeData.ts`, `lib/startAuthBoot.ts`): el LCP de la pantalla es el título de la primera card (`EditionAccountsView.tsx`, 5.9 s), que esperaba a que la página montara para pedir la lista. Para dueño, capitalista y superadmin, el arranque pide la lista pendiente, la primera página de las liquidadas y los catálogos apenas la sesión responde. `prefetchRouteData` recibe el rol: el pasador y el admin ven otra pantalla.
+- `hooks/fetchs/usePollaData.ts`: `pendingEditionAccountsQueryOptions` y `doneEditionAccountsQueryOptions` (nuevas), con la misma clave para el hook y la precarga. `usePendingEditionAccounts` (nuevo) reemplaza a `useEditionAccountList` en la vista; `useDoneEditionAccounts` recibe la organización en lugar de los params.
+- **Sin cambios**: el PDF de tickets de la edición (`ShareTicketsPdfButton.tsx`) sigue en una sola tarea, porque es una única llamada de `autoTable` y partirla cambia el armado de páginas. La salida es generarlo en un worker; queda pendiente.
+- **Tests**: imágenes sin recomprimir en `src/__tests__/current-account/liquidation-zip.test.ts`.
+
+#### "Salir"
+- **`components/layout/AppLayout.tsx`** (INP desktop de 504 ms): el botón pasa a "Saliendo…" (deshabilitado) y se cede el hilo antes de cerrar la sesión. Vaciar la caché re-renderiza toda la pantalla montada, y ese trabajo ya no entra en el INP del click.
+
+### Fixed - 2026-12-09 (proxy, fase 5)
+
+- **`vercel.ts`**: igual que en web, el deploy fallaba al crearse con "`rewrites[0]` missing required property `destination`" porque Vercel valida `config` sin ejecutarlo y `destination: PROXY_FUNCTION` no es literal. Valores literales y el rewrite de `/api` en `apiRewrite()`. Test nuevo en `src/__tests__/vercel-config.test.ts` que recorre el AST y exige literales o llamadas.
+
+### Changed - 2026-12-08 (proxy, fase 5 del plan de rendimiento)
+
+`/api` deja de pasar por la función `api/api-proxy.ts`: es un rewrite externo del edge de Vercel directo a la API (sin arranque en frío, sin el desvío por `iad1` y sin el corte a los 4 s). Detalle en `web/CHANGELOG.md`.
+
+- **`vercel.ts`** reemplaza a `vercel.json`. La URL de la API se lee al compilar en el orden de la función: `POLLA_API_BASE_URL`, `API_BASE_URL`, `API_BASE_URL_STAGING`, `API_BASE_URL_DEV`. Sin ninguna, `/api` sigue por la función. `x-vercel-enable-rewrite-caching: 0` en `/api/:path*` (polla-prod es posterior a abril de 2026 y cachea rewrites externos por defecto).
+- **`api/api-proxy.ts`**: atiende `/api-backup/*`, directo al backup (`POLLA_API_BASE_URL_BACKUP` o `API_BASE_URL_BACKUP`), solo GET y HEAD.
+- **`lib/apiClient.ts`**: un GET que recibe 502/503/504 o un error de red reintenta una vez por `/api-backup/…`; las mutaciones nunca.
+- **Tests**: `src/__tests__/auth/api-client-backup.test.ts` y `src/__tests__/vercel-config.test.ts`.
+
+### Added - 2026-12-07 (service worker, fase 6 del plan de rendimiento)
+
+Las visitas repetidas (y la PWA instalada) pintan sin esperar a la red: el `index.html` y los chunks salen de la caché del service worker. Mismo SW que web (`scripts/sw/`); detalle del funcionamiento en `web/CHANGELOG.md`.
+
+- **Plugin** en `vite.config.ts`: precache de todo `dist` menos los chunks del PDF y los íconos de instalación (`icon-512` pesa 176 KB; el navegador los pide al instalar). Hoy: 76 archivos, 392 KB gzip, que bajan después del `load`.
+- **Actualización** (`lib/serviceWorker.tsx`, `main.tsx`): toast "Nueva versión disponible · Actualizar"; sin tocarlo, la versión nueva entra al cerrar la app. Chequeo al volver a la pestaña y cada 15 min.
+- **Apagado**: build con `ENABLE_SW=false`.
+- **`vercel.json`**: `/sw.js` con `Cache-Control: max-age=0, must-revalidate`.
+
+### Changed - 2026-12-07 (bundles, fase 4 del plan de rendimiento)
+
+La carga inicial (JS gzip que baja antes de pintar, medido con `scripts/check-bundle.mjs`) pasa de **199,7 KB a 147,3 KB**.
+
+- **Reparto de chunks** (`vite.config.ts`): grupos fijos por paquete (`VENDOR_GROUPS`): react, router, query (con `query-core`), radix y pdf (solo jsPDF). Cada grupo toma solo sus paquetes (`includeDependenciesRecursively: false`, con `strictExecutionOrder`); el resto lo reparte Rolldown junto a quien lo usa.
+  - Antes cada grupo arrastraba sus dependencias y `query-vendor` dejaba la mitad de `query-core` en la entrada.
+  - Radix sale de la carga inicial: el login y el layout solo piden las primitivas chicas de `Button` (slot) y `Label`, que quedan fuera del grupo (`RADIX_EAGER`). Con ellas adentro, todo Radix (select, dialog, tooltip…, 37 KB gzip) entraba en el arranque.
+- **Login sin zod** (`features/login/index.tsx`): el chequeo de campos vacíos va a mano, con los mismos mensajes que `pollaLoginSchema` (la API sigue validando con él). zod sumaba ~35 KB gzip a la carga inicial.
+- **Pestañas lazy en cuenta corriente** (`features/current-account/index.tsx`): Grupos (`GroupEditionAccounts`, el módulo más pesado de la pantalla) e Historial por fechas van en su propio chunk y se precargan 2 s después de pintar Pasadores, así el clic no espera. Las vistas por rol (pasador, admin) siguen en el chunk de la pantalla: son su vista por defecto.
+- **`vite:preloadError`** (`main.tsx`): si un deploy borró los chunks viejos, la pestaña abierta recarga para tomar el `index.html` nuevo (como mucho una vez cada 10 s, para no entrar en loop).
+- **Chequeo del bundle** (`npm run check:bundle`, también en CI): falla si la carga inicial pasa 150 KB gzip o si hay ciclos de imports estáticos entre chunks.
+
+### Changed - 2026-12-07 (arranque y auth, fase 3 del plan de rendimiento)
+
+La app ya no espera a la API para pintarse, y renovar la sesión cuesta una llamada en lugar de tres. **Desplegar después de la API de la fase 1b** (cookie de pista `polla_hint`); sin ella, todo arranque cae en refresh (anda, pero sin la mejora).
+
+Medido en local con 700 ms de latencia por llamada (mediana de 3), en `/jugadas`:
+
+- Primer arranque con el access token vencido: de 3 llamadas a 1. La app aparece a los 0,9 s en vez de 2,4 s, y la primera edición a los 1,8 s en vez de 3,3 s.
+- Recarga: la app aparece a los 77 ms en vez de 843 ms, y la primera edición a los 1,1 s en vez de 1,8 s.
+
+- **Arranque en `index.html`**: un script inline lee la cookie `polla_hint` (vencimiento del access token) y dispara la llamada de auth antes de que baje el JS:
+  - validate, si el token sigue vigente;
+  - refresh, si venció o si no hay pista fuera de `/login` (sesiones de antes de la pista);
+  - ninguna, sin pista en `/login`.
+
+  Marca `html[data-auth]` y deja la promesa en `window.__authBoot`. Toma el desfase de reloj guardado (`polla_clock_skew`) y usa el mismo Web Lock que el cliente.
+- **Shells** (`index.html`): copias estáticas del login y del layout, en tema claro y oscuro, que React reemplaza en su primer render. El del login lleva el título "POLLA" y "Ingresá con tu usuario", que eran el LCP de esa pantalla (2,56 s en mobile).
+- **`apiClient`** (`lib/apiClient.ts`):
+  - **Refresh clasificado**: solo 401/403 desloguean. Antes cualquier respuesta no OK (5xx, el 502 del proxy, red caída) cerraba la sesión. El 429 ya no cuenta como éxito; ahora es "no disponible".
+  - **Refresh entre pestañas**: con el Web Lock `polla-auth-refresh`, la pestaña que espera ve la pista renovada y no repite el refresh. Sin esto, dos pestañas renovando a la vez presentaban el mismo token y la API lo tomaba como reuso: revocaba la sesión.
+  - **Arranque y 401 tardíos**: los requests esperan al refresh del arranque, y un 401 tardío con la pista ya renovada repite el request sin pedir otro refresh.
+  - El refresh devuelve el usuario y se usa directo, sin un validate más.
+  - Timeout de 15 s en GET y de 10 s en el refresh.
+  - El desfase con el reloj del servidor (`polla_clock_skew`) se recalcula solo si la respuesta trajo una pista nueva. Calibrar contra una pista vieja guardaba un desfase falso.
+  - Errores claros: `TIMEOUT`, `NETWORK_ERROR`, `SESSION_UNAVAILABLE` (503).
+- **`AuthProvider`** (`providers/AuthProvider.tsx`):
+  - **Snapshot**: arranca con una copia del usuario en `localStorage` (`polla_session_v1`, `lib/sessionSnapshot.ts`), con los campos de la sesión que usa la UI y nada de contacto ni IP. Con ese snapshot no hay pantalla de carga: el rol, el menú y el tema salen de ahí mientras el servidor confirma.
+  - **Solo el rechazo del servidor desloguea**: antes cualquier error de validate (un 5xx, la red caída) cerraba la sesión. Sin snapshot y con la API caída, reintenta a los 2, 5 y 10 s antes de mandar al login.
+  - **Refresh proactivo un minuto antes del vencimiento**, según la pista, en lugar del intervalo fijo de 13 min. El intervalo de antes dependía de `user`; como cada validate traía un objeto nuevo, se reiniciaba cada 5 min y nunca llegaba a disparar. Ahora depende de `isAuth` y el `user` mantiene la referencia si no cambió. Sin pista (API anterior a la 1b) no hay timer: alcanza con el polling de validate. Con una pista vencida que el refresh no renueva, reintenta cada 30 s.
+  - **Pestaña dormida**: al volver con el token vencido, renueva ya.
+  - **Pestañas sincronizadas** (evento `storage` sobre el snapshot):
+    - un logout en una pestaña lleva a las demás al login;
+    - un login o cambio de usuario en otra pestaña se toma con validate;
+    - con otro usuario se vacía la caché de queries.
+  - **Logout con el access vencido**: pasa por refresh ante 401, así la API revoca la sesión y borra las cookies.
+- **Precarga** (`lib/startAuthBoot.ts`, `lib/routeData.ts`, `routes/chunks.ts`):
+  - El chunk de la pantalla actual se pide en paralelo con la llamada de auth. `/` se resuelve al inicio del rol del snapshot.
+  - Apenas la sesión responde, se piden los datos de Jugadas (ediciones del selector, quinielas, turnos) y de Cargar jugada (ediciones abiertas y activas, quinielas, turnos).
+  - Los hooks de datos se cargan con import dinámico, así el bundle inicial del login no crece.
+  - Las pantallas lazy (`React.lazy` sobre los loaders de `chunks.ts`) pasan a `routes/lazyPages.tsx`: `route.tsx` ya no mezcla componentes con la tabla de rutas y desaparecen sus 15 avisos de `react-refresh/only-export-components`.
+- **Opciones de consulta compartidas** (`hooks/useApi.ts`): los hooks y la precarga usan las mismas fábricas, así la clave de cada consulta se define en un solo lugar:
+  - genéricas: `apiQueryOptions`, `apiInfiniteQueryOptions`;
+  - por recurso: `editionsQueryOptions`, `editionPagesQueryOptions`, `lotteriesQueryOptions`, `schedulesQueryOptions`.
+- **`queryClient`** pasa a `lib/queryClient.ts` (antes en `App.tsx`), para que la precarga use la misma caché.
+- Se borran del `sessionStorage` las claves viejas `polla_auth_hint` y `polla_active_org`.
+- Tests (`__tests__/auth/`):
+  - el script inline real, ejecutado con `vm`;
+  - el refresh del cliente: 401, single-flight, denegado, no disponible, lock, 401 tardío, sin Web Locks, timeout;
+  - la pista, el snapshot y las claves de consulta.
+
+### Fixed - 2026-12-07 (CLS e INP, fase 2 del plan de rendimiento)
+
+Arreglos chicos guiados por los selectors de Speed Insights (30 días al 7-dic).
+
+- **Ganadores junto a la lista** (`features/bets/WinnersBanner.tsx`, `features/bets/index.tsx`, `features/manage-bets/index.tsx`, `hooks/fetchs/usePollaData.ts`): el banner de ganadores pasa de arriba de los filtros a justo arriba de la lista, y la lista sigue como "cargando" hasta que también respondió la consulta de ganadores (`useWinnersLoading`). Antes el banner llegaba después de la tabla y la empujaba entera: CLS 0.81 en Jugadas desktop. En local, con una edición con ganadores: de 0.096 a 0.0003.
+- **Columna de edición con ancho fijo** (Jugadas, Administrar jugadas, Premios, Ventas): `sm:w-[440px]` en vez de `sm:min-w-[260px]`. Con el ancho del rótulo, la fila de filtros cambiaba de alto al llegar la edición y empujaba lo de abajo. El rótulo largo se trunca (completo en el desplegable). `EditionPool` reserva su línea mientras no hay edición.
+- **`LoadingState`** (`components/PageHeader.tsx`): filas de relleno en lugar del recuadro `EmptyState` con "Cargando…", en todas las pantallas que lo usaban (Jugadas, Cuenta corriente y sus vistas de edición, grupo, pasador e historial, Grupos). Ese recuadro (`PageHeader.tsx:34`) era el elemento con más saltos de Polla desktop y figuraba como LCP.
+- **Cargar jugada** (`features/make-bet/index.tsx`): mientras llegan las ediciones se reserva el lugar del formulario. Antes decía "No hay ediciones abiertas" y después saltaba al formulario.
+- **Pie de `InfiniteList`** (`components/InfiniteList.tsx`): alto fijo, con o sin texto ("Cargando…", "50 de 120").
+- **Fallbacks sin texto** (`routes/route.tsx`, `protected/ProtectedRoute.tsx`): el `Suspense` de cada pantalla y la espera de la sesión muestran relleno en vez de "Cargando…", para que el LCP sea la pantalla real.
+- **`fmtMoney`** (`features/bets/format.ts`): un solo `Intl.NumberFormat` en vez de uno por llamada (se usa por celda en listas largas).
+
+### Added - 2026-12-07 (medición de Web Vitals, fase 0 del plan de rendimiento)
+
+- **Route en Speed Insights** (`components/SpeedInsightsRoute.tsx`, `lib/speedInsightsRoute.ts`, `App.tsx`): todas las rutas quedan bajo una ruta raíz sin path cuyo elemento, `RouteReporter`, calcula el patrón de la ruta actual con `computeRoute` de `@vercel/speed-insights/react` y lo publica en un store chico (`useSyncExternalStore`). `<SpeedInsightsWithRoute />` lo pasa en la prop `route`. Por qué: sin esa prop la pestaña Routes del dashboard mostraba todo como "Unknown". Hoy ninguna ruta tiene parámetros, así que route = path. El título de cada sección sigue saliendo del `handle` más profundo (la ruta raíz no tiene `handle`).
+  - Arranca con el pathname de la carga, para que la primera medición ya lleve route. Nunca se pasa `route={null}` (el paquete lo toma como "no inyectar el script").
+- **Atribución de Web Vitals en el dispositivo** (`lib/vitalsDebug.ts`, `main.tsx`, dependencia nueva `web-vitals` 6.2): con `localStorage.setItem('vitals_debug', '1')` y recargando, cada medición de LCP, INP, CLS, FCP y TTFB queda en `window.__vitals` con el selector del elemento responsable y el desglose del tiempo, y se dibuja en un cartel (`<canvas>` de tamaño fijo, que no cuenta como LCP ni genera saltos) abajo a la izquierda. Sin la clave, `web-vitals` no se descarga (queda en su propio chunk diferido).
+  - Tests: `__tests__/speed-insights-route.test.ts`, `__tests__/vitals-debug.test.ts`.
+
 ### Changed - 2026-11-24
 
 - **El parte diario dice de qué juego es** (`src/lib/exportNames.ts`, `groupDailyReportPDF.ts`, `EditionReportDialog.tsx`, `DailyHistoryView.tsx`, `GroupEditionAccounts.tsx`): el título dentro del PDF pasa de `Parte diario` / `Parte diario de grupos` a `Polla semanal · Parte diario`, `Polla plus · Parte diario` o `Polla · Parte diario` (y `… · Parte diario de grupos`). Nuevos `pollaProductName` y `pollaDailyReportTitle`; `title` es obligatorio en `downloadGroupDailyReportPDF` y `downloadGroupRangeReportPDF`. Los nombres de archivo no cambian.

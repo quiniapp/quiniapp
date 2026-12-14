@@ -13,8 +13,10 @@ export const fmtDate = (value?: string | null) => (value ? dayjs(value).format('
 export const fmtDateTime = (value?: string | null) =>
   value ? dayjs(value).format('DD/MM HH:mm') : '-';
 
-export const fmtMoney = (value: number) =>
-  new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2 }).format(Number(value));
+// Un solo formateador: crear un Intl.NumberFormat por celda pesaba en listas largas.
+const moneyFormat = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2 });
+
+export const fmtMoney = (value: number) => moneyFormat.format(Number(value));
 
 /** Nombre, sorteos y fechas: "Nacional · Nocturna (02-11-2026 al 07-11-2026)". */
 export const editionLabel = (edition: IPollaEditionEntityFront, catalogs: IPollaDrawCatalogs) =>

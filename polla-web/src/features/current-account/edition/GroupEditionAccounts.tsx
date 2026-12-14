@@ -35,7 +35,7 @@ import {
   useLiquidateGroupEditions,
 } from '@/hooks/mutations/usePollaMutations';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { EmptyState, ErrorState } from '@/components/PageHeader';
+import { EmptyState, ErrorState, LoadingState } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -1128,8 +1128,10 @@ const GroupEditionHistory = ({
     return <ErrorState onRetry={() => void accountsQuery.refetch()} />;
   }
   if (accounts.length === 0) {
-    return (
-      <EmptyState message={isFetching ? 'Cargando…' : 'Todavía no hay liquidaciones de grupo'} />
+    return isFetching ? (
+      <LoadingState />
+    ) : (
+      <EmptyState message="Todavía no hay liquidaciones de grupo" />
     );
   }
 
@@ -1601,7 +1603,7 @@ export const GroupEditionAccounts = () => {
   if (pagesQuery.isError && !pages) {
     return <ErrorState onRetry={() => void pagesQuery.refetch()} />;
   }
-  if (!pages) return <EmptyState message="Cargando…" />;
+  if (!pages) return <LoadingState />;
   if (editions.length === 0) return <EmptyState message="No hay ediciones." />;
 
   const rowProps = (preview: IPollaGroupEditionAccountPreview) => ({
@@ -1666,7 +1668,11 @@ export const GroupEditionAccounts = () => {
           {previewsQuery.isError && !previewsQuery.data ? (
             <ErrorState onRetry={() => void previewsQuery.refetch()} />
           ) : previews.length === 0 ? (
-            <EmptyState message={isFetching ? 'Cargando…' : 'No hay grupos'} />
+            isFetching ? (
+              <LoadingState />
+            ) : (
+              <EmptyState message="No hay grupos" />
+            )
           ) : (
             <div className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center justify-between gap-2">

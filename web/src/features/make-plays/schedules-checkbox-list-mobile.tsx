@@ -1,4 +1,4 @@
-import { useState, useMemo, useLayoutEffect, useRef } from 'react';
+import { memo, useState, useMemo, useLayoutEffect, useRef } from 'react';
 import { Flex } from '@/components/flex';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -49,11 +49,6 @@ const SchedulesCheckboxListMobile = ({
 
   const isEnabled = (t: string) =>
     (isScheduleAfter(t) && !isLessThanTenMinutes(t)) || role !== USER_TYPE.CASHIER;
-
-  const toggleSchedule = (sch: IScheduleEntityFront) => {
-    if (!isEnabled(sch.time)) return;
-    setSchedules(sch);
-  };
 
   const clearAll = () => {
     Array.from(checkedSchedules.values()).forEach(setSchedules);
@@ -111,15 +106,13 @@ const SchedulesCheckboxListMobile = ({
         className="p-0"
         style={{ width: triggerW || undefined, maxWidth: '92vw' }}
       >
-        <Command>
+        {/* Sin buscador: shouldFilter={false} evita el filtrado y orden de cmdk al abrir. */}
+        <Command shouldFilter={false}>
           <CommandList className="max-h-80">
             <CommandGroup heading="Turnos">
               {/* Checkbox "Seleccionar todos" como primer elemento */}
               {availableSchedules.length > 0 && (
-                <CommandItem
-                  onSelect={handleSelectAll}
-                  className="text-base font-medium border-b"
-                >
+                <CommandItem onSelect={handleSelectAll} className="text-base font-medium border-b">
                   <Flex className="items-center gap-2">
                     <Checkbox
                       checked={allAvailableSelected}
@@ -129,29 +122,15 @@ const SchedulesCheckboxListMobile = ({
                   </Flex>
                 </CommandItem>
               )}
-              {schedules.map((sch) => {
-                const enabled = isEnabled(sch.time);
-                const checked = checkedSchedules.has(sch.schedule_id);
-                return (
-                  <CommandItem
-                    key={sch.schedule_id}
-                    value={`${sch.name} ${sch.time}`}
-                    onSelect={() => toggleSchedule(sch as IScheduleEntityFront)}
-                    className={cn('text-base', !enabled && 'opacity-50')}
-                  >
-                    <Flex className="items-center gap-2">
-                      <Checkbox
-                        checked={checked}
-                        className="h-4 w-4 rounded-[4px] pointer-events-none"
-                      />
-                      <span className="text-base">
-                        {sch.name} — {sch.time.slice(0, 5)}
-                        {!enabled ? ' (cerrado)' : ''}
-                      </span>
-                    </Flex>
-                  </CommandItem>
-                );
-              })}
+              {schedules.map((sch) => (
+                <ScheduleOption
+                  key={sch.schedule_id}
+                  schedule={sch as IScheduleEntityFront}
+                  enabled={isEnabled(sch.time)}
+                  checked={checkedSchedules.has(sch.schedule_id)}
+                  onToggle={setSchedules}
+                />
+              ))}
             </CommandGroup>
           </CommandList>
 
@@ -179,5 +158,34 @@ const SchedulesCheckboxListMobile = ({
     </Popover>
   );
 };
+
+/** Memoizada: tildar un turno re-renderiza solo esa opción. */
+const ScheduleOption = memo(function ScheduleOption({
+  schedule,
+  enabled,
+  checked,
+  onToggle,
+}: {
+  schedule: IScheduleEntityFront;
+  enabled: boolean;
+  checked: boolean;
+  onToggle: (schedule: IScheduleEntityFront) => void;
+}) {
+  return (
+    <CommandItem
+      value={`${schedule.name} ${schedule.time}`}
+      onSelect={() => enabled && onToggle(schedule)}
+      className={cn('text-base', !enabled && 'opacity-50')}
+    >
+      <Flex className="items-center gap-2">
+        <Checkbox checked={checked} className="h-4 w-4 rounded-[4px] pointer-events-none" />
+        <span className="text-base">
+          {schedule.name} — {schedule.time.slice(0, 5)}
+          {!enabled ? ' (cerrado)' : ''}
+        </span>
+      </Flex>
+    </CommandItem>
+  );
+});
 
 export default SchedulesCheckboxListMobile;

@@ -6,6 +6,7 @@ import { ERROR_MESSAGE, ERROR_TYPE } from '@helper/types/errors.type';
 import { USER_TYPE } from '@helper/types/user.type';
 import { IOrganizationEntityFront } from '@helper/types/organization.type';
 import { DEFAULT_ORG_ID } from 'envs';
+import { AppError } from '@helper/errors';
 
 export class OrganizationRouter {
   public router: Router;
@@ -391,6 +392,13 @@ export class OrganizationRouter {
       res.status(200).json({ data: { deleted: true } });
     } catch (error) {
       console.error(error);
+      if (error instanceof AppError) {
+        const response: APIResponse<null> = {
+          error: { code: error.errorCode, message: error.message },
+        };
+        res.status(error.statusCode).json(response);
+        return;
+      }
       const response: APIResponse<null> = {
         error: {
           error: ERROR_TYPE.AUTH_ERROR,

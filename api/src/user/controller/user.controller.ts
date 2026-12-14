@@ -5,10 +5,18 @@ import {
   INewUserEntity,
   IUpdateUserEntity,
 } from '@helper/request/user.request';
-import { IUserEntityFront, IUserWithSessionFront, USER_TYPE } from '@helper/types/user.type';
+import {
+  IUserEntityBack,
+  IUserEntityFront,
+  IUserWithSessionFront,
+  USER_TYPE,
+} from '@helper/types/user.type';
+import { assertCanManageUser } from '../helper/user-permissions';
+import { canManageUserType } from '@helper/user/user-hierarchy';
 import { parseUser } from '../helper/parseUser';
 import { buildUserForDB } from '../helper/userBase';
-import { UnauthorizedError, BadRequestError, ForbiddenError } from '@helper/errors';
+import { UnauthorizedError, BadRequestError, ForbiddenError, NotFoundError } from '@helper/errors';
+import { isUserNotFoundError } from '../helper/user-not-found';
 import {
   hashPassword,
   generateRandomPassword,
@@ -18,17 +26,9 @@ import {
 import { SessionRepository } from 'api/src/session/repository/session.repository';
 import { AuditRepository } from 'api/src/session/repository/audit.repository';
 import { AuthRepository } from 'api/src/auth/repository/auth.repository';
+import { sessionCache } from 'api/src/session/cache/session.cache';
+import { expireCachedSessions } from 'api/src/session/helper/expire-cached-sessions';
 // import { generateEmail } from 'helper/generateEmail';
-
-// User hierarchy levels for permission checks
-// Lower number = higher privilege
-const USER_HIERARCHY: Record<USER_TYPE, number> = {
-  [USER_TYPE.OWNER]: 0,
-  [USER_TYPE.CAPITALIST]: 1,
-  [USER_TYPE.SUPERADMIN]: 2,
-  [USER_TYPE.ADMIN]: 3,
-  [USER_TYPE.CASHIER]: 4,
-};
 
 export class UserController {
   private repository = new UserRepository();
@@ -38,7 +38,7 @@ export class UserController {
    * Returns true if admin has higher privilege than target
    */
   canManageUser = (adminType: USER_TYPE, targetType: USER_TYPE): boolean => {
-    return USER_HIERARCHY[adminType] < USER_HIERARCHY[targetType];
+    return canManageUserType(adminType, targetType);
   };
 
   create = async (newUser: INewUserEntity, organization_id: string): Promise<IUserEntityFront> => {
@@ -93,7 +93,7 @@ export class UserController {
 
   update = async (
     user_id: string,
-    props: IUpdateUserEntity,
+    props: Omit<IUpdateUserEntity, 'user_id'>,
     organization_id: string
   ): Promise<IUserEntityFront> => {
     const result = await this.repository.update(user_id, props, organization_id);
@@ -132,6 +132,75 @@ export class UserController {
     };
   };
 
+  /**
+   * Busca al target y verifica que el actor puede gestionarlo (jerarquía + organización).
+   * La red del actor (org + descendientes) solo se consulta para CAPITALIST.
+   */
+  getManageableTarget = async (
+    actor: {
+      user_id: string;
+      user_type: USER_TYPE;
+      organization_id: string;
+      group_id: string | null;
+    },
+    targetUserId: string
+  ): Promise<IUserEntityBack> => {
+    let target: IUserEntityBack;
+    try {
+      target = await this.repository.getByIdWithoutOrgRestriction(targetUserId);
+    } catch (error) {
+      // No existe o el id no es un uuid: 404 en vez de 500; el resto de errores sigue igual
+      if (isUserNotFoundError(error)) throw new NotFoundError('Usuario');
+      throw error;
+    }
+    const actorNetworkOrgIds =
+      actor.user_type === USER_TYPE.CAPITALIST
+        ? await this.repository.getOrganizationDescendants(actor.organization_id)
+        : [];
+    assertCanManageUser(actor, target, actorNetworkOrgIds);
+    return target;
+  };
+
+  /**
+   * Bloquea o desbloquea a un usuario. Al bloquear corta sus sesiones (base, memoria y SSE).
+   */
+  setDisabled = async (
+    actor: {
+      user_id: string;
+      user_type: USER_TYPE;
+      organization_id: string;
+      group_id: string | null;
+    },
+    targetUserId: string,
+    disabled: boolean
+  ): Promise<IUserEntityFront> => {
+    const target = await this.getManageableTarget(actor, targetUserId);
+
+    const updated = await this.repository.setDisabled(targetUserId, disabled);
+
+    if (disabled) {
+      // Idempotente: si una revocación falló antes, el reintento la completa
+      // Los ids se leen antes de revocar: la revocación no toca el cache en memoria
+      const sessionIds = sessionCache.getSessionIdsByUserId(targetUserId);
+      await new SessionRepository().revokeAllUserSessions(targetUserId, 'user_blocked');
+      expireCachedSessions(sessionIds);
+    }
+
+    await new AuditRepository().log({
+      user_id: targetUserId,
+      organization_id: target.organization_id,
+      event_type: disabled ? 'user_blocked' : 'user_unblocked',
+      success: true,
+      metadata: {
+        admin_user_id: actor.user_id,
+        admin_user_type: actor.user_type,
+        target_user_type: target.user_type,
+      },
+    });
+
+    return parseUser(updated);
+  };
+
   // ============= PASSWORD MANAGEMENT (Phase 3) =============
 
   /**
@@ -155,6 +224,7 @@ export class UserController {
     adminUserId: string,
     adminUserType: USER_TYPE,
     adminOrgId: string,
+    adminGroupId: string | null,
     newPassword?: string
   ): Promise<{ password: string }> => {
     // Check base permissions - only OWNER, CAPITALIST, SUPERADMIN, ADMIN can reset passwords
@@ -166,79 +236,16 @@ export class UserController {
       throw new ForbiddenError('No tienes permisos para resetear contraseñas');
     }
 
-    // Get target user to check their type and organization
-    // For OWNER, fetch without org restriction to allow resetting CAPITALIST from other orgs
-    let targetUser;
-    if (adminUserType === USER_TYPE.OWNER) {
-      targetUser = await this.repository.getByIdWithoutOrgRestriction(targetUserId);
-    } else if (adminUserType === USER_TYPE.CAPITALIST) {
-      // CAPITALIST can reset users from their org + sub-orgs
-      const descendantOrgs = await this.repository.getOrganizationDescendants(adminOrgId);
-      targetUser = await this.repository.getByIdWithoutOrgRestriction(targetUserId);
-      if (!descendantOrgs.includes(targetUser.organization_id)) {
-        throw new ForbiddenError(
-          'Solo puedes resetear contraseñas de usuarios de tu organización o sub-organizaciones'
-        );
-      }
-    } else {
-      targetUser = await this.repository.getById(targetUserId, adminOrgId);
-    }
-
-    // Validate hierarchy - cannot reset password of same level or higher
-    if (!this.canManageUser(adminUserType, targetUser.user_type)) {
-      throw new ForbiddenError(
-        'No puedes resetear la contraseña de un usuario de igual o mayor jerarquía'
-      );
-    }
-
-    // Additional organization-based restrictions
-    switch (adminUserType) {
-      case USER_TYPE.OWNER:
-        // OWNER can reset:
-        // - CAPITALIST from any organization
-        // - SUPERADMIN/ADMIN/CASHIER from their own organization only
-        if (targetUser.user_type === USER_TYPE.CAPITALIST) {
-          // OWNER can reset CAPITALIST from any organization - allow it
-          break;
-        }
-        if (
-          [USER_TYPE.SUPERADMIN, USER_TYPE.ADMIN, USER_TYPE.CASHIER].includes(targetUser.user_type)
-        ) {
-          // Must be from same organization
-          if (targetUser.organization_id !== adminOrgId) {
-            throw new ForbiddenError(
-              'Solo puedes resetear contraseñas de usuarios de tu organización'
-            );
-          }
-        }
-        break;
-
-      case USER_TYPE.CAPITALIST:
-        // CAPITALIST can reset SUPERADMIN/ADMIN/CASHIER from their org + sub-orgs
-        // Already validated above with getOrganizationDescendants
-        break;
-
-      case USER_TYPE.SUPERADMIN:
-        // SUPERADMIN can reset ADMIN/CASHIER from their own organization only
-        if (targetUser.organization_id !== adminOrgId) {
-          throw new ForbiddenError(
-            'Solo puedes resetear contraseñas de usuarios de tu organización'
-          );
-        }
-        break;
-
-      case USER_TYPE.ADMIN:
-        // ADMIN can reset CASHIER from their own organization only
-        if (targetUser.organization_id !== adminOrgId) {
-          throw new ForbiddenError(
-            'Solo puedes resetear contraseñas de cajeros de tu organización'
-          );
-        }
-        break;
-
-      default:
-        throw new ForbiddenError('No tienes permisos para resetear contraseñas');
-    }
+    // Busca al target y valida jerarquía/organización con la regla compartida
+    const targetUser = await this.getManageableTarget(
+      {
+        user_id: adminUserId,
+        user_type: adminUserType,
+        organization_id: adminOrgId,
+        group_id: adminGroupId,
+      },
+      targetUserId
+    );
 
     // Generate password if not provided
     const password = newPassword || generateRandomPassword(12);

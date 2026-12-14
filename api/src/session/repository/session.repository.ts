@@ -110,22 +110,9 @@ export class SessionRepository {
    * Update session activity (sliding window)
    */
   async updateActivity(sessionId: string, createdAt: Date): Promise<void> {
-    const now = new Date();
-
-    // Calculate new expiration with sliding window
-    const newExpiry = new Date(now.getTime() + SESSION_CONFIG.INACTIVITY_TIMEOUT);
-
-    // Respect absolute timeout
-    const absoluteEnd = new Date(createdAt.getTime() + SESSION_CONFIG.ABSOLUTE_TIMEOUT);
-
-    const finalExpiry = newExpiry > absoluteEnd ? absoluteEnd : newExpiry;
-
     const { error } = await supabase
       .from('sessions')
-      .update({
-        last_activity_at: now.toISOString(),
-        expires_at: finalExpiry.toISOString(),
-      })
+      .update(this.activityFields(createdAt))
       .eq('session_id', sessionId);
 
     if (error) {
@@ -229,6 +216,49 @@ export class SessionRepository {
       console.error('[SessionRepository] Failed to rotate refresh token:', error);
       throw new InternalServerError('Failed to rotate refresh token');
     }
+  }
+
+  /**
+   * Rota el refresh token y extiende la sesión en un solo UPDATE, solo si la
+   * versión guardada sigue siendo `currentVersion` (y la sesión sigue activa).
+   * Devuelve false si otro refresh con el mismo token ganó la carrera: antes
+   * los dos pasaban y el segundo pisaba el hash del primero.
+   */
+  async rotateRefreshTokenIfCurrent(
+    sessionId: string,
+    currentVersion: number,
+    newRefreshTokenHash: string,
+    createdAt: Date
+  ): Promise<boolean> {
+    const { data, error } = await supabase
+      .from('sessions')
+      .update({
+        refresh_token_hash: newRefreshTokenHash,
+        refresh_token_version: currentVersion + 1,
+        ...this.activityFields(createdAt),
+      })
+      .eq('session_id', sessionId)
+      .eq('refresh_token_version', currentVersion)
+      .eq('is_active', true)
+      .select('session_id');
+
+    if (error) {
+      console.error('[SessionRepository] Failed to rotate refresh token:', error);
+      throw new InternalServerError('Failed to rotate refresh token');
+    }
+    return (data?.length ?? 0) > 0;
+  }
+
+  /** Ventana deslizante de inactividad, sin pasar el máximo absoluto desde el login. */
+  private activityFields(createdAt: Date) {
+    const now = new Date();
+    const newExpiry = new Date(now.getTime() + SESSION_CONFIG.INACTIVITY_TIMEOUT);
+    const absoluteEnd = new Date(createdAt.getTime() + SESSION_CONFIG.ABSOLUTE_TIMEOUT);
+    const finalExpiry = newExpiry > absoluteEnd ? absoluteEnd : newExpiry;
+    return {
+      last_activity_at: now.toISOString(),
+      expires_at: finalExpiry.toISOString(),
+    };
   }
 
   /**

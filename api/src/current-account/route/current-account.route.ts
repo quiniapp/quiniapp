@@ -7,6 +7,9 @@ import { USER_TYPE } from '@helper/types/user.type';
 import { UserRepository } from '../../user/repository/user.repository';
 // import { updateCurrentAccountSchema } from '@helper/schemas/current_account.schema';
 
+/** Valor de `?date=` que pide la última fecha con cuenta corriente en lugar de una fija. */
+const LATEST_DATE = 'latest';
+
 // Helper opcional para parsear booleanos
 const toBool = (v: unknown) => {
   if (typeof v !== 'string') return false;
@@ -89,13 +92,27 @@ export class CurrentAccountRouter {
         );
       }
 
-      const currentAccount = await this.controller.getAllCurrentAccountNetworkHandler({
+      const scope = {
         user_type: user.user.user_type,
         user_id: user.user.user_id,
-        date: date as string,
         organization_id: req.organization_id!,
         include_network: toBool(include_network),
         group_user_ids,
+      };
+
+      // `date=latest`: la fecha más reciente (la de GET /latest-date) y sus cuentas, en un solo viaje.
+      if (date === LATEST_DATE) {
+        const latest = await this.controller.getLatestCurrentAccountsHandler(scope);
+        const response: APIResponse<ICurrentAccountEntityFront[] | string | null> = {
+          data: latest,
+        };
+        res.status(200).json(response);
+        return;
+      }
+
+      const currentAccount = await this.controller.getAllCurrentAccountNetworkHandler({
+        ...scope,
+        date: date as string,
       });
 
       const response: APIResponse<ICurrentAccountEntityFront[]> = {

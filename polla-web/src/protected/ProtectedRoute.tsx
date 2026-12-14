@@ -3,12 +3,17 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { POLLA_USER_TYPE } from '@helper/polla/types/user.type';
 import { useAuth } from '@/providers/AuthContext';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { LoadingState } from '@/components/PageHeader';
 import { ROUTES } from '@/types/routes.type';
 import { homePath } from '@/routes/pages';
 
+// Mientras se valida la sesión: relleno sin texto, para que el LCP sea la
+// pantalla real y no este aviso.
 const Splash = () => (
-  <div className="flex h-screen w-full items-center justify-center text-muted-foreground">
-    Cargando…
+  <div aria-busy="true" aria-label="Cargando" className="flex h-screen w-full flex-col gap-4 p-4">
+    <Skeleton className="h-12 w-full" />
+    <LoadingState />
   </div>
 );
 

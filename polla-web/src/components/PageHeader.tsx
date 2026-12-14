@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface PageHeaderProps {
   /** El título de la sección lo pinta el header de la app; acá solo se usa
@@ -33,6 +34,19 @@ export const PageHeader = ({ title, description, actions }: PageHeaderProps) => 
 export const EmptyState = ({ message }: { message: string }) => (
   <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground sm:p-8">
     {message}
+  </div>
+);
+
+/**
+ * Lo que se ve en lugar de una lista mientras carga: filas de relleno en vez del
+ * recuadro "Cargando…", que tiene otro alto que la lista y además figuraba como
+ * elemento LCP y fuente de saltos en Speed Insights.
+ */
+export const LoadingState = ({ rows = 4 }: { rows?: number }) => (
+  <div aria-busy="true" aria-label="Cargando" className="flex flex-col gap-2">
+    {Array.from({ length: rows }, (_, i) => (
+      <Skeleton key={i} className="h-14 w-full" />
+    ))}
   </div>
 );
 

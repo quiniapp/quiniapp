@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { IPollaDrawCatalogs } from '@helper/polla/types/game.type';
 import {
   IPollaGroupWithAdmin,
@@ -7,7 +8,7 @@ import {
   IPollaScheduleEntityFront,
 } from '@helper/polla/types/catalog.type';
 import { BACKEND_ROUTES } from '@/routes/backend-routes';
-import { PollaPage, QueryParams, useApiQuery } from '../useApi';
+import { apiQueryOptions, PollaPage, QueryParams, useApiQuery } from '../useApi';
 
 const CATALOG_STALE_TIME = 5 * 60 * 1000;
 
@@ -40,21 +41,27 @@ export const useAdminsWithoutGroup = (enabled = true) =>
     { enabled }
   );
 
-export const useLotteries = (params: QueryParams = {}) =>
-  useApiQuery<PollaPage<IPollaLotteryEntityFront>>(
+export const lotteriesQueryOptions = (params: QueryParams = {}) =>
+  apiQueryOptions<PollaPage<IPollaLotteryEntityFront>>(
     ['polla-lotteries'],
     BACKEND_ROUTES.lottery.base,
     { limit: 200, ...params },
-    { staleTime: CATALOG_STALE_TIME }
+    CATALOG_STALE_TIME
   );
 
-export const useSchedules = (params: QueryParams = {}) =>
-  useApiQuery<PollaPage<IPollaScheduleEntityFront>>(
+export const useLotteries = (params: QueryParams = {}) =>
+  useQuery({ ...lotteriesQueryOptions(params), placeholderData: keepPreviousData });
+
+export const schedulesQueryOptions = (params: QueryParams = {}) =>
+  apiQueryOptions<PollaPage<IPollaScheduleEntityFront>>(
     ['polla-schedules'],
     BACKEND_ROUTES.schedule.base,
     { limit: 200, ...params },
-    { staleTime: CATALOG_STALE_TIME }
+    CATALOG_STALE_TIME
   );
+
+export const useSchedules = (params: QueryParams = {}) =>
+  useQuery({ ...schedulesQueryOptions(params), placeholderData: keepPreviousData });
 
 /**
  * Quinielas y turnos para nombrar los sorteos de una edición

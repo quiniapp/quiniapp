@@ -25,6 +25,7 @@ import type { RouteHandle } from '@/routes/route';
 import { PAGE_PATH } from '@/routes/pages';
 import { ROUTES } from '@/types/routes.type';
 import { cn } from '@/lib/utils';
+import { yieldToMain } from '@/lib/yieldToMain';
 import { Button } from '../ui/button';
 
 interface NavItem {
@@ -63,6 +64,7 @@ export const AppLayout = () => {
   const navigate = useNavigate();
   const matches = useMatches();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
   // La ruta más profunda que declare un título gana.
   const sectionTitle =
@@ -80,7 +82,12 @@ export const AppLayout = () => {
     [role]
   );
 
+  // Primero se pinta "Saliendo…" y recién después se cierra la sesión: vaciar la caché
+  // re-renderiza toda la pantalla montada y antes eso entraba en el INP del click
+  // (hasta 504 ms en "Salir").
   const handleLogout = async () => {
+    setLeaving(true);
+    await yieldToMain();
     await logout();
     navigate(ROUTES.LOGIN, { replace: true });
   };
@@ -123,9 +130,16 @@ export const AppLayout = () => {
             )}
           </div>
 
-          <Button type="button" variant="outline" size="sm" onClick={handleLogout}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleLogout}
+            disabled={leaving}
+            aria-busy={leaving}
+          >
             <LogOut />
-            <span className="hidden sm:inline">Salir</span>
+            <span className="hidden sm:inline">{leaving ? 'Saliendo…' : 'Salir'}</span>
           </Button>
         </div>
       </header>

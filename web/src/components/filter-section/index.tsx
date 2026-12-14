@@ -1,7 +1,7 @@
 import { USER_TYPE } from '@helper/types/user.type';
 import dayjs from 'dayjs';
 import { Filter } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import Box from '@/components/box';
@@ -24,6 +24,7 @@ import { useGetUserByNumber } from '@/hooks/fetchs/users/useUsersByNumber.ts';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useDebounce } from '@/hooks/useDebounce';
 import { SearchIcon, XIcon } from 'lucide-react';
+import { isAdminWithGroup, scopedGroupId } from '@/features/current-account/groupScope';
 
 const FilterSection = () => {
   const [userNumber, setUserNumber] = useState<string>('');
@@ -34,19 +35,12 @@ const FilterSection = () => {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const date = searchParams.get('date') ?? dayjs().format('YYYY-MM-DD');
-  const group_id = searchParams.get('group_id') ?? undefined;
   const activeUserId = searchParams.get('user_id') ?? undefined;
 
-  // ADMIN with group: auto-scope to their group
-  const adminHasGroup = role === USER_TYPE.ADMIN && !!groupId && groupId !== organizationId;
-
-  useEffect(() => {
-    if (adminHasGroup && group_id !== groupId) {
-      const params = new URLSearchParams(searchParams);
-      params.set('group_id', groupId!);
-      setSearchParams(params);
-    }
-  }, [adminHasGroup, groupId, group_id, searchParams, setSearchParams]);
+  // ADMIN de grupo: fijo en su grupo (sin escribirlo en la URL, ver scopedGroupId).
+  const adminHasGroup = isAdminWithGroup({ role, organizationId, groupId });
+  const group_id =
+    scopedGroupId(searchParams.get('group_id'), { role, organizationId, groupId }) ?? undefined;
 
   const { data: groups } = useGroups(organizationId, role);
   const { data: groupUsers } = useGroupUsers(group_id ?? null, role);

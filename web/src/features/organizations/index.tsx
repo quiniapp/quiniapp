@@ -1,5 +1,6 @@
 import { useState, Suspense } from 'react';
 import { Controller, useForm } from 'react-hook-form';
+import toast from 'react-hot-toast';
 import Box from '@/components/box';
 import HeaderSection from '@/components/header-section';
 import { Button } from '@/components/ui/button';
@@ -136,6 +137,7 @@ const OrganizationsContent = () => {
       setSelectedOrg(null);
     } catch (error) {
       console.error('Error eliminando organización:', error);
+      toast.error(error instanceof Error ? error.message : 'Error al eliminar organización');
     }
   };
 
@@ -187,7 +189,9 @@ const OrganizationsContent = () => {
               <thead>
                 <tr className="border-b bg-muted/50">
                   <th className="h-12 px-4 text-left align-middle font-medium">Nombre</th>
-                  <th className="h-12 px-4 text-left align-middle font-medium hidden sm:table-cell">ID</th>
+                  <th className="h-12 px-4 text-left align-middle font-medium hidden sm:table-cell">
+                    ID
+                  </th>
                   <th className="h-12 px-4 text-right align-middle font-medium">Acciones</th>
                 </tr>
               </thead>
@@ -257,11 +261,7 @@ const OrganizationsContent = () => {
                     control={control}
                     rules={{ required: 'El nombre de la organización es requerido' }}
                     render={({ field }) => (
-                      <Input
-                        id="org-name"
-                        placeholder="Ej: Mi Organización"
-                        {...field}
-                      />
+                      <Input id="org-name" placeholder="Ej: Mi Organización" {...field} />
                     )}
                   />
                   {errors.organization?.name && (
@@ -274,8 +274,6 @@ const OrganizationsContent = () => {
             <fieldset className="border px-4 py-4 rounded-md">
               <legend className="px-2 text-sm font-semibold">Datos del Capitalista</legend>
               <div className="grid gap-4 pt-2">
-                
-
                 <div className="grid grid-cols-2 gap-4">
                   <div className="grid gap-2">
                     <Label htmlFor="username">Usuario</Label>
@@ -288,7 +286,9 @@ const OrganizationsContent = () => {
                       )}
                     />
                     {errors.superAdmin?.username && (
-                      <p className="text-sm text-destructive">{errors.superAdmin.username.message}</p>
+                      <p className="text-sm text-destructive">
+                        {errors.superAdmin.username.message}
+                      </p>
                     )}
                   </div>
                   <div className="grid gap-2">
@@ -300,7 +300,9 @@ const OrganizationsContent = () => {
                       render={({ field }) => <PasswordInput id="password" {...field} />}
                     />
                     {errors.superAdmin?.password && (
-                      <p className="text-sm text-destructive">{errors.superAdmin.password.message}</p>
+                      <p className="text-sm text-destructive">
+                        {errors.superAdmin.password.message}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -388,9 +390,7 @@ const OrganizationsContent = () => {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Editar Organización</DialogTitle>
-            <DialogDescription>
-              Modifica el nombre de la organización
-            </DialogDescription>
+            <DialogDescription>Modifica el nombre de la organización</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
             <div className="grid gap-2">
@@ -427,8 +427,8 @@ const OrganizationsContent = () => {
           <DialogHeader>
             <DialogTitle>Eliminar Organización</DialogTitle>
             <DialogDescription>
-              ¿Estás seguro de que deseas eliminar la organización "{selectedOrg?.name}"?
-              Esta acción no se puede deshacer.
+              ¿Estás seguro de que deseas eliminar la organización "{selectedOrg?.name}"? Esta
+              acción no se puede deshacer.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

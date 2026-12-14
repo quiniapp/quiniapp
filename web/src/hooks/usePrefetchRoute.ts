@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback } from 'react';
 import { ROUTES } from '@/types/routes.type';
 
 /**
@@ -21,11 +21,36 @@ const ROUTE_PREFETCH_MAP: Partial<Record<ROUTES, () => Promise<any>>> = {
   [ROUTES.USERS_LIST]: () => import('@/pages/user-list'),
   [ROUTES.REPORTS]: () => import('@/pages/reports'),
   [ROUTES.SETTINGS]: () => import('@/pages/settings'),
-  [ROUTES.LOTTERIES]: () => import('@/pages/upcoming-lotteries'),
+  [ROUTES.UPCOMING_LOTTERIES]: () => import('@/pages/upcoming-lotteries'),
+  [ROUTES.LOTTERIES]: () => import('@/pages/Lotteries'),
+  [ROUTES.ORGANIZATIONS]: () => import('@/pages/organizations'),
   [ROUTES.GROUPS]: () => import('@/pages/groups'),
   [ROUTES.NEW_USER]: () => import('@/pages/new-user.tsx'),
   [ROUTES.RESET_PASSWORD]: () => import('@/pages/ResetPassword'),
 };
+
+/** Rutas ya pedidas en esta carga de la página (un import por ruta). */
+const prefetchedRoutes = new Set<string>();
+
+/**
+ * Pide el chunk de una ruta en segundo plano. Lo usan el sidebar (hover) y el
+ * arranque, que precarga la ruta actual en paralelo con la llamada de auth.
+ */
+export function prefetchRouteChunk(route: string | ROUTES): void {
+  const routePath = route.toString();
+  if (prefetchedRoutes.has(routePath)) return;
+
+  const importFn = ROUTE_PREFETCH_MAP[routePath as ROUTES];
+  if (!importFn) return; // ruta sin lazy load (login) o fuera del mapa
+
+  // Marcar antes de pedir: evita imports duplicados
+  prefetchedRoutes.add(routePath);
+  importFn().catch((error) => {
+    // Error al cargar: se saca del set para reintentar en el próximo hover
+    prefetchedRoutes.delete(routePath);
+    console.warn(`[Prefetch] ✗ Error pre-cargando ${routePath}:`, error);
+  });
+}
 
 /**
  * Hook para prefetch de rutas lazy
@@ -62,41 +87,5 @@ const ROUTE_PREFETCH_MAP: Partial<Record<ROUTES, () => Promise<any>>> = {
  * ```
  */
 export function usePrefetchRoute() {
-  // Cache de rutas ya pre-cargadas (evita cargar múltiples veces)
-  const prefetchedRoutes = useRef<Set<string>>(new Set());
-
-  const prefetch = useCallback((route: string | ROUTES) => {
-    // Convertir enum a string si es necesario
-    const routePath = route.toString();
-
-    // Si ya se pre-cargó esta ruta, no hacer nada
-    if (prefetchedRoutes.current.has(routePath)) {
-      return;
-    }
-
-    // Buscar la función de import para esta ruta (type-safe con as)
-    const importFn = ROUTE_PREFETCH_MAP[route as ROUTES];
-
-    if (!importFn) {
-      // Ruta no encontrada en el mapa (puede ser una ruta sin lazy load o login)
-      return;
-    }
-
-    // Marcar como pre-cargada ANTES de ejecutar (evita duplicados)
-    prefetchedRoutes.current.add(routePath);
-
-    // Pre-cargar el módulo en background
-    importFn()
-      .then(() => {
-        // Módulo cargado exitosamente - ya está en caché de Vite/browser
-        console.debug(`[Prefetch] ✓ Ruta pre-cargada: ${routePath}`);
-      })
-      .catch((error) => {
-        // Error al cargar - remover de caché para reintento
-        prefetchedRoutes.current.delete(routePath);
-        console.warn(`[Prefetch] ✗ Error pre-cargando ${routePath}:`, error);
-      });
-  }, []);
-
-  return prefetch;
+  return useCallback((route: string | ROUTES) => prefetchRouteChunk(route), []);
 }

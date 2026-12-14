@@ -298,6 +298,20 @@ export class CurrentAccountController {
   };
 
   /**
+   * Cuentas de la fecha más reciente (la misma que devuelve getLatestCurrentAccountDateHandler)
+   * en una sola llamada: el front ya no espera /latest-date para pedir las cuentas.
+   * Sin cuentas corrientes en el alcance: `{ date: null, currentAccount: [] }`.
+   */
+  getLatestCurrentAccountsHandler = async (
+    props: IGetAllCurrentAccountEntity & { include_network?: boolean; group_user_ids?: string[] }
+  ): Promise<{ date: string | null; currentAccount: ICurrentAccountEntityFront[] }> => {
+    const date = await this.getLatestCurrentAccountDateHandler(props);
+    if (!date) return { date: null, currentAccount: [] };
+    const currentAccount = await this.getAllCurrentAccountNetworkHandler({ ...props, date });
+    return { date, currentAccount };
+  };
+
+  /**
    * Get totals grouped by date within a date range
    */
   getTotalsByDateRangeHandler = async (

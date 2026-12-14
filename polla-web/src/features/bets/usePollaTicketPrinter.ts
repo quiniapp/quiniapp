@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import dayjs from 'dayjs';
 import { toast } from 'react-hot-toast';
 import {
@@ -12,6 +13,7 @@ import { useAuth } from '@/providers/AuthContext';
 import { useDrawCatalogs } from '@/hooks/fetchs/useCatalogs';
 import { PollaTicketData, makePollaTicketsPdf } from '@/functions/makePollaTicket';
 import { deliverPdf, sharePdf } from '@/functions/printPdf';
+import { yieldToMain } from '@/lib/yieldToMain';
 
 /** Lo que el ticket impreso necesita de la jugada. */
 export type TicketBet = Pick<
@@ -45,6 +47,19 @@ export const usePollaTicketPrinter = (onPrinted?: (bets: TicketBet[]) => void) =
   const catalogs = useDrawCatalogs(organizationId);
   const isPlayer = role === POLLA_USER_TYPE.PLAYER;
   const isAssistant = role === POLLA_USER_TYPE.ASSISTANT;
+
+  // jsPDF se baja con el navegador ocioso: al cargar la jugada, el ticket se arma sin
+  // esperar la descarga del chunk. El Súper no imprime.
+  useEffect(() => {
+    if (isAssistant) return;
+    const preload = () => void import('jspdf').catch(() => {});
+    if (typeof requestIdleCallback === 'function') {
+      const id = requestIdleCallback(preload, { timeout: 5000 });
+      return () => cancelIdleCallback(id);
+    }
+    const id = setTimeout(preload, 2000);
+    return () => clearTimeout(id);
+  }, [isAssistant]);
 
   const ticketDataOf = (bet: TicketBet, of: IPollaEditionEntityFront): PollaTicketData => ({
     ticket_number: bet.ticket_number,
@@ -80,6 +95,9 @@ export const usePollaTicketPrinter = (onPrinted?: (bets: TicketBet[]) => void) =
       );
       return;
     }
+    // Que se pinte lo que dejó la carga (formulario limpio, último ticket) antes de
+    // armar el PDF, que ocupa el hilo.
+    await yieldToMain();
     const { blob, fileName } = await makePollaTicketsPdf(bets.map((bet) => ticketDataOf(bet, of)));
     const text =
       bets.length === 1 ? `Ticket Polla ${bets[0].ticket_number}` : `${bets.length} tickets Polla`;

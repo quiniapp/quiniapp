@@ -1,5 +1,10 @@
 import { useCallback } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   IPollaUserEntityFront,
   IPollaUserOption,
@@ -31,6 +36,8 @@ import {
 import { apiClient } from '@/lib/apiClient';
 import { BACKEND_ROUTES } from '@/routes/backend-routes';
 import {
+  apiInfiniteQueryOptions,
+  apiQueryOptions,
   PollaPage,
   QueryParams,
   useApiCursorQuery,
@@ -112,12 +119,15 @@ export const useUserSearch = (
 // --------------------------------------------------------------- ediciones
 
 /** Las ediciones alimentan combos además de su propia pantalla. */
-export const useEditions = (params: QueryParams = {}) =>
-  useApiQuery<PollaPage<IPollaEditionEntityFront>>(
+export const editionsQueryOptions = (params: QueryParams = {}) =>
+  apiQueryOptions<PollaPage<IPollaEditionEntityFront>>(
     ['polla-editions'],
     BACKEND_ROUTES.edition.base,
     { limit: 100, ...params }
   );
+
+export const useEditions = (params: QueryParams = {}) =>
+  useQuery({ ...editionsQueryOptions(params), placeholderData: keepPreviousData });
 
 export const useEditionList = (params: QueryParams = {}) =>
   useApiInfiniteQuery<IPollaEditionEntityFront>(
@@ -135,16 +145,22 @@ export const useEditionList = (params: QueryParams = {}) =>
  * OFFSET: es aceptable porque las ediciones son un conjunto chico y acotado
  * (una por semana por organización).
  */
+export const editionPagesQueryOptions = (params: QueryParams, limit: number) =>
+  apiInfiniteQueryOptions<IPollaEditionEntityFront>(
+    ['polla-editions', 'select'],
+    BACKEND_ROUTES.edition.base,
+    params,
+    limit
+  );
+
 export const useEditionPages = (
   params: QueryParams = {},
   { limit, fetchMore }: { limit: number; fetchMore: boolean }
 ) => {
-  const query = useApiInfiniteQuery<IPollaEditionEntityFront>(
-    ['polla-editions', 'select'],
-    BACKEND_ROUTES.edition.base,
-    params,
-    { limit, keepPrevious: true }
-  );
+  const query = useInfiniteQuery({
+    ...editionPagesQueryOptions(params, limit),
+    placeholderData: keepPreviousData,
+  });
   // Estable: el selector la tiene en las dependencias de su observer.
   const { fetchNextPage: fetchNext } = query;
   const fetchNextPage = useCallback(
@@ -246,6 +262,14 @@ export const useWinners = (editionId: string | null) =>
     { polla_edition_id: editionId },
     { enabled: Boolean(editionId) }
   );
+
+/**
+ * Si la consulta de ganadores todavía no respondió. Las pantallas siguen
+ * mostrando la lista como "cargando" hasta entonces, para que el banner y la
+ * lista aparezcan juntos: si el banner llegaba después, empujaba la tabla entera
+ * (CLS 0.81 en Jugadas).
+ */
+export const useWinnersLoading = (editionId: string) => useWinners(editionId || null).isLoading;
 
 /** Números de un ticket propio para repetirlo. */
 export const useBetToRepeat = (ticketNumber: string | null) =>
@@ -414,14 +438,41 @@ export const useEditionAccountList = (params: QueryParams = {}) =>
     params
   );
 
+/** "Pollas a liquidar" casi siempre son pocas: se traen de una (hasta 200). */
+const PENDING_EDITION_ACCOUNTS_LIMIT = 200;
+
+/**
+ * "Pollas a liquidar" de la cuenta corriente por edición. Factory aparte: el
+ * arranque la precarga (`lib/routeData.ts`) con la misma clave que el hook.
+ */
+export const pendingEditionAccountsQueryOptions = (organizationId?: string) =>
+  apiQueryOptions<PollaPage<IPollaEditionAccountListItem>>(
+    ['edition-account', 'list'],
+    BACKEND_ROUTES.editionAccount.base,
+    {
+      polla_organization_id: organizationId,
+      status: 'pending',
+      limit: PENDING_EDITION_ACCOUNTS_LIMIT,
+    }
+  );
+
+export const usePendingEditionAccounts = (organizationId?: string) =>
+  useQuery({
+    ...pendingEditionAccountsQueryOptions(organizationId),
+    placeholderData: keepPreviousData,
+  });
+
 /** "Liquidaciones realizadas": de a 20, con scroll infinito. */
-export const useDoneEditionAccounts = (params: QueryParams = {}) =>
-  useApiInfiniteQuery<IPollaEditionAccountListItem>(
+export const doneEditionAccountsQueryOptions = (organizationId?: string) =>
+  apiInfiniteQueryOptions<IPollaEditionAccountListItem>(
     ['edition-account', 'list', 'done'],
     BACKEND_ROUTES.editionAccount.base,
-    { ...params, status: 'done' },
-    { limit: 20 }
+    { polla_organization_id: organizationId, status: 'done' },
+    20
   );
+
+export const useDoneEditionAccounts = (organizationId?: string) =>
+  useInfiniteQuery(doneEditionAccountsQueryOptions(organizationId));
 
 /** La cuenta en vivo de cada pasador de la edición. */
 export const useEditionAccounts = (editionId: string | null, params: QueryParams = {}) =>

@@ -85,14 +85,11 @@ export class PollaAuthController {
       throw new UnauthorizedError('Usuario o contraseña incorrectos');
     }
 
-    const session = await this.repository.createSession(
-      user.polla_user_id,
-      user.polla_organization_id,
-      ip,
-      userAgent
-    );
-
-    await this.repository.registerSuccessfulLogin(user.polla_user_id, ip);
+    // Independientes: la sesión nueva y el reseteo de intentos fallidos.
+    const [session] = await Promise.all([
+      this.repository.createSession(user.polla_user_id, user.polla_organization_id, ip, userAgent),
+      this.repository.registerSuccessfulLogin(user.polla_user_id, ip),
+    ]);
 
     return {
       accessToken: signPollaAccessToken(
@@ -119,9 +116,18 @@ export class PollaAuthController {
       throw new UnauthorizedError('Refresh token inválido');
     }
 
-    const session = await this.repository.getSessionById(decoded.session_id);
+    // Sesión y usuario a la vez: el usuario sale del JWT (firmado por nosotros)
+    // y se comprueba abajo que sea el dueño de la sesión. Un error al leer el
+    // usuario se evalúa después de los chequeos de la sesión, como antes.
+    const [session, userResult] = await Promise.all([
+      this.repository.getSessionById(decoded.session_id),
+      this.repository.getSessionUserById(decoded.polla_user_id).then(
+        (user) => ({ ok: true as const, user }),
+        (error: unknown) => ({ ok: false as const, error })
+      ),
+    ]);
 
-    if (!session || !session.is_active) {
+    if (!session || !session.is_active || session.polla_user_id !== decoded.polla_user_id) {
       throw new UnauthorizedError('Sesión inválida');
     }
 
@@ -136,14 +142,23 @@ export class PollaAuthController {
       throw new UnauthorizedError('Sesión expirada');
     }
 
-    const user = await this.repository.getSessionUserById(session.polla_user_id);
+    if (!userResult.ok) throw userResult.error;
+    const user = userResult.user;
     if (!user) {
       throw new UnauthorizedError('Usuario no encontrado');
     }
 
+    // Versión nueva y actividad en un UPDATE, solo si nadie rotó antes. Si dos
+    // refresh con el mismo token llegan juntos, el que pierde recibe 401 sin
+    // revocar la sesión: el ganador ya dejó la cookie nueva en el navegador.
     const nextVersion = session.token_version + 1;
-    await this.repository.bumpTokenVersion(session.polla_session_id, nextVersion);
-    await this.repository.touchSession(session.polla_session_id);
+    const rotated = await this.repository.rotateSession(
+      session.polla_session_id,
+      session.token_version
+    );
+    if (!rotated) {
+      throw new UnauthorizedError('Sesión actualizada concurrentemente. Reintentá.');
+    }
 
     return {
       accessToken: signPollaAccessToken(

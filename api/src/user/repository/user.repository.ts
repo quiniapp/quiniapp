@@ -3,6 +3,7 @@ import { supabase } from '@database/db.connection';
 import dayjs from 'dayjs';
 import { IUpdateUserEntity } from '@helper/request/user.request';
 import { globalCacheManager } from '../../cache/CacheManager';
+import { userCache } from '../../session/cache/user.cache';
 
 const ORG_NETWORK_IDS_TTL = 10 * 60 * 1000; // 10 minutes
 
@@ -136,7 +137,12 @@ export class UserRepository {
       .is('deleted_at', null)
       .single();
 
-    if (error) throw new Error(error.details || error.message || JSON.stringify(error));
+    if (error) {
+      // Se conserva el código de PostgREST/Postgres para que el llamador distinga "no existe"
+      throw Object.assign(new Error(error.details || error.message || JSON.stringify(error)), {
+        code: error.code,
+      });
+    }
     return data as unknown as IUserEntityBack;
   }
 
@@ -260,7 +266,7 @@ export class UserRepository {
 
   async update(
     id: string,
-    payload: IUpdateUserEntity,
+    payload: Omit<IUpdateUserEntity, 'user_id'>,
     organization_id: string
   ): Promise<IUserEntityBack> {
     const timestamp = dayjs().toISOString();
@@ -271,6 +277,20 @@ export class UserRepository {
       .eq('organization_id', organization_id)
       .select()
       .single();
+    userCache.invalidate(id);
+    if (error) throw new Error(error.details || error.message || JSON.stringify(error));
+    return data as unknown as IUserEntityBack;
+  }
+
+  async setDisabled(userId: string, disabled: boolean): Promise<IUserEntityBack> {
+    const { data, error } = await supabase
+      .from('users')
+      .update({ disabled, edited_at: dayjs().toISOString() })
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .select()
+      .single();
+    userCache.invalidate(userId);
     if (error) throw new Error(error.details || error.message || JSON.stringify(error));
     return data as unknown as IUserEntityBack;
   }
@@ -284,6 +304,7 @@ export class UserRepository {
       .eq('organization_id', organization_id)
       .select()
       .single();
+    userCache.invalidate(id);
     if (error) throw new Error(error.details || error.message || JSON.stringify(error));
     return data as unknown as IUserEntityBack;
   }
@@ -295,6 +316,7 @@ export class UserRepository {
       .eq('user_id', id)
       .select()
       .single();
+    userCache.invalidate(id);
 
     if (error) throw new Error(error.details || error.message || JSON.stringify(error));
     return data;
@@ -317,6 +339,7 @@ export class UserRepository {
       .eq('organization_id', orgId)
       .select()
       .single();
+    userCache.invalidate(userId);
 
     if (error) throw new Error(error.details || error.message);
     return data;
@@ -339,6 +362,7 @@ export class UserRepository {
       .eq('group_id', groupId)
       .select()
       .single();
+    userCache.invalidate(userId);
 
     if (error) throw new Error(error.details || error.message);
     return data;

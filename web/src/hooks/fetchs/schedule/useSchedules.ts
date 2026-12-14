@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { BACKEND_ROUTES } from '../../../../routes/routes';
 import { IScheduleEntityFront } from '@helper/types/schedule.type';
 import { DayKey } from '@helper/types/schedule-lottery.type';
@@ -27,13 +27,17 @@ const fetchSchedules = async (options?: UseSchedulesOptions) => {
   return await res.json().then((res) => res.data.schedule);
 };
 
-export const useSchedules = (options?: UseSchedulesOptions) =>
-  useQuery<IScheduleEntityFront[]>({
-    queryKey: ['schedules', {
-      all: !!options?.all,
-      day: options?.day,
-      withLotteries: !!options?.withLotteries
-    }],
+// Compartidas con la precarga del arranque (lib/bootPrefetch.ts): misma clave y fetcher.
+export const schedulesQueryOptions = (options?: UseSchedulesOptions) =>
+  queryOptions<IScheduleEntityFront[]>({
+    queryKey: [
+      'schedules',
+      {
+        all: !!options?.all,
+        day: options?.day,
+        withLotteries: !!options?.withLotteries,
+      },
+    ],
     queryFn: () => fetchSchedules(options),
     staleTime: options?.day ? 5 * 60 * 1000 : 12 * 60 * 60 * 1000, // 5 min for day filter, 12h for all
     gcTime: 30 * 60 * 1000, // 30 minutes in cache
@@ -42,3 +46,6 @@ export const useSchedules = (options?: UseSchedulesOptions) =>
     refetchOnMount: true, // IMPORTANT: refetch after invalidations and on login
     retry: 1,
   });
+
+export const useSchedules = (options?: UseSchedulesOptions) =>
+  useQuery(schedulesQueryOptions(options));

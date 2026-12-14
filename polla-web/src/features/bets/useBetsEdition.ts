@@ -8,7 +8,7 @@ import {
 import { useAuth } from '@/providers/AuthContext';
 import { useEditionById, useEditionPages, useFetchEdition } from '@/hooks/fetchs/usePollaData';
 import { useDrawCatalogs } from '@/hooks/fetchs/useCatalogs';
-import { preferredEdition, uniqueById } from '@/lib/editionSelect';
+import { effectiveEditionId, uniqueById } from '@/lib/editionSelect';
 import { editionLabel } from './format';
 
 const editionIdOf = (edition: IPollaEditionEntityFront) => edition.polla_edition_id;
@@ -26,7 +26,7 @@ const editionIdOf = (edition: IPollaEditionEntityFront) => edition.polla_edition
 export const useBetsEdition = ({ limit, fetchMore }: { limit: number; fetchMore: boolean }) => {
   const { organizationId } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const editionId = searchParams.get('polla_edition_id') ?? '';
+  const urlEditionId = searchParams.get('polla_edition_id') ?? '';
 
   const pages = useEditionPages(
     { polla_organization_id: organizationId ?? undefined },
@@ -38,6 +38,9 @@ export const useBetsEdition = ({ limit, fetchMore }: { limit: number; fetchMore:
     () => uniqueById(pages.data?.pages.flatMap((page) => page.data) ?? [], editionIdOf),
     [pages.data]
   );
+  // Sin edición en la URL, la preferida ya en este render: jugadas y ganadores no esperan
+  // al efecto de abajo (y al render siguiente) para pedir sus datos.
+  const editionId = effectiveEditionId(urlEditionId, editionList);
   const listed = editionList.find((e) => e.polla_edition_id === editionId);
   // La elegida que no está en lo cargado (un link viejo) se pide sola, una vez
   // que llegó la primera página.
@@ -47,19 +50,18 @@ export const useBetsEdition = ({ limit, fetchMore }: { limit: number; fetchMore:
   // La query deja ver la anterior mientras carga: solo vale si es la elegida.
   const selectedEdition = listed ?? (fetched?.polla_edition_id === editionId ? fetched : undefined);
 
+  // Deja la elegida en la URL (para recargar o compartir el link con la misma edición).
   useEffect(() => {
-    if (editionId) return;
-    const preferred = preferredEdition(editionList);
-    if (!preferred) return;
+    if (urlEditionId || !editionId) return;
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        next.set('polla_edition_id', preferred.polla_edition_id);
+        next.set('polla_edition_id', editionId);
         return next;
       },
       { replace: true }
     );
-  }, [editionId, editionList, setSearchParams]);
+  }, [urlEditionId, editionId, setSearchParams]);
 
   /** Para el selector: nombre, sorteos y fechas. */
   const labelFor = useCallback(

@@ -14,7 +14,11 @@ import { useScheduleLottery } from '@/hooks/fetchs/schedule-lottery/useScheduleL
 import { IBetTable, ILotterySchedule } from '@helper/request/ticket.request';
 import { useSchedules } from '@/hooks/fetchs/schedule/useSchedules';
 import { useLotteries } from '@/hooks/fetchs/lottery/useLotteries';
-import { usePlayDetails } from './context/MakePlaysContext';
+import {
+  useMakePlaysActions,
+  useMakePlaysGate,
+  useMakePlaysSelection,
+} from './context/MakePlaysContext';
 import { useBetDayKey } from './useBetDayKey';
 
 const getScheduleId = (s: IScheduleEntityFront) => s.schedule_id;
@@ -35,16 +39,9 @@ export interface IBetForm {
 }
 
 const FillOutATicket = () => {
-  const {
-    lotteries,
-    schedules,
-    setBets,
-    setTotalAmount,
-    setPartialAmount,
-    isEnabledCreateBet,
-    isEnabledCreateBetByAdmin,
-    setOpenDeleteModal,
-  } = usePlayDetails();
+  const { lotteries, schedules } = useMakePlaysSelection();
+  const { isEnabledCreateBet, isEnabledCreateBetByAdmin } = useMakePlaysGate();
+  const { setBets, setTotalAmount, setPartialAmount, setOpenDeleteModal } = useMakePlaysActions();
 
   const isEnabled = isEnabledCreateBet && isEnabledCreateBetByAdmin;
   const dayKey = useBetDayKey();

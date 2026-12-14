@@ -16,6 +16,7 @@ export const BACKEND_ROUTES = {
     base: `${PRIVATE}/user`,
     id: (id: string) => `${PRIVATE}/user/${id}`,
     resetPassword: (id: string) => `${PRIVATE}/user/reset-password/${id}`,
+    disabled: (id: string) => `${PRIVATE}/user/${id}/disabled`,
     changePassword: `${PRIVATE}/user/change-password`,
     validateCapitalist: (username: string, organizationId: string) =>
       `${PRIVATE}/user/validate-capitalist?username=${encodeURIComponent(username)}&organization_id=${encodeURIComponent(organizationId)}`,

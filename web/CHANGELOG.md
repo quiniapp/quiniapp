@@ -12,6 +12,189 @@ All notable changes to the Web workspace are documented in this file.
   - Sin cambios en la API: `GET /schedule?day=` y `GET /lottery?day=` ya aceptaban cualquier día.
 - **Tests**: `src/__tests__/bet-date.test.ts`.
 
+### Changed - 2026-12-11 (por página, fase 7 del plan de rendimiento)
+
+#### `/current-account`
+- **Fecha y cuentas en un solo viaje**: sin `?date=` en la URL, la página pedía `GET /current-account/latest-date` (~1,2 s en p75) y recién con esa fecha las cuentas. Ahora pide `GET /current-account?date=latest` y la API devuelve la fecha más reciente junto con sus cuentas. Las cuentas quedan en la caché de la tabla (`currentAccountKey`) y la tabla arranca sin volver a pedirlas.
+  - `hooks/fetchs/current-account/fetchLatestCurrentAccount.ts` (nuevo) reemplaza a `useGetCurrentAccountLatestDate.ts`. Si la API todavía no soporta `date=latest` (responde error o no trae `date`), usa `/latest-date` como antes: el orden de despliegue de Railway y Vercel no importa.
+  - `features/current-account/useCurrentAccountDate.ts` recibe el grupo (para guardar las cuentas en la clave correcta) y un `enabled`.
+- **Pasador sin espera**: el pasador ya no espera la fecha; su tabla pide `/current-account/:id` sin fecha, que devuelve su última cuenta liquidada (la misma que antes resolvía `/latest-date`). El selector de fecha muestra la de esa cuenta.
+- **Grupo del ADMIN de grupo sin efecto**: `components/filter-section` escribía `group_id` en la URL con un efecto, y las cuentas se pedían dos veces (sin grupo y con grupo). `features/current-account/groupScope.ts` (nuevo, `scopedGroupId` / `useCurrentAccountGroupId`) lo deriva en el render; lo usan el filtro, `components/settlement-payroll-table`, `components/modals/GenerateLiquitationModal.tsx` y la página.
+- **Sin cambio**: `lib/fetchAllPages.ts` sigue secuencial. El plan proponía pedir las páginas en paralelo, pero el listado es keyset: cada página necesita el cursor de la anterior.
+- **Tests**: `src/__tests__/current-account-latest.test.ts` (respuesta nueva, API vieja con error o sin `date`, falla de las dos, grupo del ADMIN).
+
+#### `/terminal-ticket`
+- **Fecha por defecto en `TerminalTicketProvider`**: sin `?date=` la fecha es hoy. Se va el efecto de `form-header-filter.tsx` que al montar escribía hoy en la URL: la tabla pedía los tickets dos veces (sin fecha y con hoy) y el historial sumaba una entrada. Cambio menor: si la URL ya trae una fecha (recarga, volver atrás), se respeta en lugar de volver a hoy.
+
+#### `/plays-and-hits`
+- **Una sola variante** (`features/plays-and-hits/plays-and-hits-table.tsx`): la tabla de desktop y las tarjetas de mobile se renderizaban siempre y CSS ocultaba una; ahora se monta solo la del viewport (`useIsMobile`). La mitad de nodos por página cargada (INP mobile 400 ms en p75), y el disparador del scroll infinito ya no se engancha también en la variante oculta. Las filas ya estaban memoizadas.
+- **`content-visibility: auto`** en las tarjetas mobile, con el alto reservado de 236 px: el navegador no pinta las que están fuera de pantalla.
+
+#### `/make-plays`
+- **Contexto partido** (`features/make-plays/context/MakePlaysContext.tsx`, `provider/MakePlaysProvider.tsx`): el contexto único cambiaba con cualquier estado y re-renderizaba la página entera (tildar una lotería re-renderizaba la tabla de jugadas, el encabezado y los totales). Ahora son seis contextos según qué cambia junto: selección (turnos y loterías), pasador, ticket (jugadas, selección de la tabla, montos), habilitación, modales y acciones. Las acciones tienen identidad estable: los handlers que dependen de las jugadas se leen por un ref. `usePlayDetails` se reemplaza por `useMakePlaysSelection` / `useMakePlaysCashier` / `useMakePlaysTicket` / `useMakePlaysGate` / `useMakePlaysModals` / `useMakePlaysActions`.
+- **Página que no lee contexto** (`index.tsx`): los modales van en su propio componente (`MakePlaysModals`), así abrir o cerrar uno no re-renderiza las secciones. Se montan la primera vez que se abren (antes se montaban cerrados y sus tres chunks, más el fallback de Suspense, competían con la primera pintura) y se precargan en idle.
+- **Una sola variante montada**: las listas de turnos y loterías (`schedules-checkbox-list.tsx`, `lotteries-checkbox-list.tsx`, breakpoint `sm`) y la tabla de jugadas (`play-detail-game-table.tsx`, `md`) renderizaban la versión mobile y la de desktop, y CSS ocultaba una.
+- **Desplegables mobile** (`lotteries-checkbox-list-mobile.tsx`, `schedules-checkbox-list-mobile.tsx`, INP mobile 248–392 ms en sus disparadores): `shouldFilter={false}` en cmdk (no hay buscador; se evita el filtrado y orden al abrir), opciones memoizadas (`LotteryOption`, `ScheduleOption`) y toggles estables en `game-turns.tsx`, así tildar una opción re-renderiza solo esa.
+- **Botones de `results-overview.tsx`** (Cerrar Ticket, Eliminar, Reiniciar): ceden el hilo antes de actuar (`lib/yieldToMain.ts`, nuevo: `scheduler.yield()` o `setTimeout(0)`). El botón pinta su respuesta y el re-render o la mutación quedan fuera del INP del click. El doble envío sigue protegido por `isSubmittingRef` y la clave de idempotencia.
+- **Grilla de turnos de desktop** (`schedules-checkbox-list-desktop.tsx`): `min-h` de las tres filas desde antes de que lleguen los turnos (CLS).
+- **LCP mobile** ("No se encontraron jugadas"): ya se pinta en el primer render de la tabla (las jugadas son estado local, no una query); lo que la demoraba era el arranque, cubierto por las fases 3 y 4, y los modales montados al inicio, que ahora no cargan hasta abrirse.
+- **Tests**: `src/__tests__/yield-to-main.test.ts`.
+
+#### `/results`
+- **Celdas con estado propio** (`features/results/index.tsx`, INP desktop de hasta 544 ms en estos inputs): cada tecla re-renderizaba la página entera (turnos, quinielas, modales) antes de pintar. Ahora `ResultInput` guarda su valor y copia el cambio a los resultados del provider dentro de `startTransition`, que no bloquea la pintura.
+- **`resultsVersion`** (`provider/ResultsProvider.tsx`, `context/ResultsContext.tsx`): sube cuando los resultados se reemplazan (fetch, cambio de turno/quiniela/fecha, limpieza) y va en la key de las celdas, que se remontan con el valor nuevo. Mismo comportamiento que antes ante esos reemplazos.
+- `quini-check.tsx`: la lista de quinielas para el radio group se memoiza.
+
+### Fixed - 2026-12-09 (proxy, fase 5)
+
+- **`vercel.ts`**: los deploys de `perf/fase5-proxy` fallaban al crearse, antes del build, con "`rewrites[0]` missing required property `destination`". Vercel valida `config` sin ejecutar el archivo y un valor que no es literal cuenta como ausente: `destination: PROXY_FUNCTION` (una constante) y el ternario del rewrite de `/api` no pasaban. Ahora los valores del objeto son literales y el rewrite de `/api` sale de `apiRewrite()`, una llamada que el build ejecuta. El JSON compilado es el mismo que antes.
+- **`src/__tests__/vercel-config.test.ts`**: test que recorre el AST de `vercel.ts` y falla si un valor de `config` no es literal ni una llamada a función, con un caso de control que verifica que el chequeo detecta constantes, ternarios y `process.env`.
+
+### Changed - 2026-12-08 (proxy, fase 5 del plan de rendimiento)
+
+`/api` deja de pasar por la función `api/api-proxy.ts`: es un rewrite externo del edge de Vercel directo a la API. Se van el arranque en frío de la función, el desvío por su región (`iad1`) y el corte a los 4 s, que devolvía 502 en los endpoints largos y en las mutaciones lentas mientras Railway seguía procesando. Las cookies siguen siendo del mismo origen.
+
+- **`vercel.ts`** reemplaza a `vercel.json` (Vercel no admite los dos). Mismos headers de caché y mismo fallback del SPA, más:
+  - `/api/:path*` → `${URL de la API}/api/:path*`. La URL se lee del entorno al compilar, en el mismo orden que la función: `API_BASE_URL`, `API_BASE_URL_STAGING`, `API_BASE_URL_DEV`. No hace falta crear variables.
+  - Si el build no ve ninguna (o no es una URL http/https), `/api` sigue por la función como antes. El log del build dice qué modo quedó: `[vercel.ts] /api → rewrite externo a <host>` o `[vercel.ts] sin URL de la API en el build: …`.
+  - `x-vercel-enable-rewrite-caching: 0` en `/api/:path*`: los proyectos creados después de abril de 2026 cachean los rewrites externos según los headers de la respuesta; la API nunca se cachea en el edge.
+  - `/api-backup/(.*)` → la función.
+- **`api/api-proxy.ts`**: además de `/api/*` (solo en el modo de arriba), atiende `/api-backup/*`, que va directo al backup (`API_BASE_URL_BACKUP`, Render) y solo acepta GET y HEAD (405 para el resto).
+- **`lib/apiClient.ts`**: un GET (también `fetchRaw`) que recibe 502/503/504 o un error de red reintenta una vez por `/api-backup/…`. Las mutaciones nunca se reintentan, porque la API principal pudo haberlas procesado. Si el backup tampoco responde, queda el error de la principal. La API no devuelve esos estados en sus rutas (solo `/health` usa 503): los pone el edge de Vercel o el de Railway cuando la API no responde.
+- **Tests**: `src/__tests__/api-client-backup.test.ts` (reintento por el backup) y `src/__tests__/vercel-config.test.ts` (modos de `vercel.ts`, orden de las variables, headers).
+- **Pendiente de verificar en el deploy**: el log del build (qué modo quedó) y el tiempo máximo que Vercel espera a la API en un rewrite externo frente a los endpoints largos.
+
+### Added - 2026-12-07 (service worker, fase 6 del plan de rendimiento)
+
+Las visitas repetidas pintan sin esperar a la red: el `index.html` y los chunks salen de la caché del service worker. Apunta al TTFB y al FCP de las cargas completas (p99 de TTFB en `/` mobile: 18 s).
+
+- **Service worker propio** (`scripts/sw/`, compartido con polla-web), sin Workbox: lo genera el plugin `scripts/sw/vite-plugin-sw.ts` al final del build, sin una segunda pasada de bundling sobre el reparto de chunks.
+  - Precache: todo `dist` menos los chunks del PDF (jsPDF, html2canvas, canvg, dompurify), que se guardan en caché al usarlos. Hoy: 135 archivos, 485 KB gzip, que bajan después del `load`.
+  - Versión = hash del contenido precacheado: un deploy sin cambios da el mismo `sw.js` y no reinstala.
+  - Nunca intercepta `/api/`, `/api-backup/`, `/_vercel/` ni `/sw.js`.
+  - Navegaciones: `index.html` de la caché. Assets: caché primero; un chunk que no está (de un deploy anterior) pasa a la red y `vite:preloadError` recarga.
+- **Actualización** (`lib/serviceWorker.tsx`, `main.tsx`): se registra después del `load`. La versión nueva queda esperando y aparece el toast "Nueva versión disponible · Actualizar"; si no se toca, entra sola al cerrar todas las pestañas. Busca versiones nuevas al volver a la pestaña y cada 15 min.
+  - No se activa antes del primer render: Chrome posterga `skipWaiting` mientras el worker viejo atiende la carga de la página (medido: de 1 s a más de 16 s), y esperarlo demoraba el arranque.
+- **Apagado**: un build con `ENABLE_SW=false` publica un `sw.js` que borra las cachés, se desregistra y recarga las pestañas; la app de ese build no registra nada y limpia lo que hubiera (`__ENABLE_SW__`).
+- **`vercel.json`**: `/sw.js` con `Cache-Control: max-age=0, must-revalidate`.
+- **Test** `src/__tests__/sw-precache.test.ts`: lista, exclusiones y versión del precache.
+
+### Changed - 2026-12-07 (bundles, fase 4 del plan de rendimiento)
+
+La carga inicial (JS gzip que baja antes de pintar, medido con `scripts/check-bundle.mjs`) pasa de **422,3 KB a 142,4 KB**, y desaparece el ciclo de imports entre seis chunks (`vendor`, `react-dom-vendor`, `router-vendor`, `radix-vendor`, `query-vendor`, `feature-make-plays`) que había que sostener con `strictExecutionOrder`.
+
+- **Reparto de chunks** (`vite.config.ts`): grupos fijos por paquete (`VENDOR_GROUPS`): react, router, query (con `query-core`), radix, form (react-hook-form, zod), pdf (solo jsPDF), calendar, dnd. Cada grupo toma solo sus paquetes (`includeDependenciesRecursively: false`); el resto de node_modules lo reparte Rolldown junto a quien lo usa.
+  - Fuera el grupo genérico `vendor`: llevaba a la carga inicial el árbol de jsPDF (html2canvas, canvg, core-js, pako, dompurify), dnd-kit, zod y react-hook-form (210 KB gzip).
+  - Fuera los grupos `feature-*`: `feature-make-plays` se quedaba con código compartido (`apiClient`, `ClockProvider`, `ui/select`) y entraba en toda carga inicial.
+  - html2canvas, canvg y dompurify, que jsPDF importa de forma dinámica (para `.html()` y SVG), quedan en chunks propios que no se piden: imprimir baja jsPDF (112 KB) más fflate y fast-png.
+  - Se mantiene `strictExecutionOrder`, que Rolldown pide con `includeDependenciesRecursively: false`.
+- **Login lazy** (`routes/route.tsx`, `components/skeletons/LoginSkeleton.tsx`, `lib/startAuthBoot.ts`): el formulario con react-hook-form y zod ya no lo baja cada usuario logueado. Sin sesión, `startAuthBoot` pide el chunk del login en paralelo con el arranque (y también tras un refresh denegado). Mientras llega se ve `LoginSkeleton`, con las mismas clases `.qs-*` del shell de `index.html`: CLS 0 en desktop y mobile.
+- **Calendario lazy de verdad** (`components/button/SelectDayToSearch.tsx`, `SelectDayCalendar.tsx`): el `Calendar` ya era lazy, pero el locale `es` de react-day-picker se importaba estático y arrastraba react-day-picker y date-fns (22,6 KB) a la carga inicial. Ahora el locale viaja con el calendario, que baja al abrir el selector de fecha.
+- **Visualizer** solo con `npm run build:analyze` (o `ANALYZE=1`), en `web/stats.html` (ignorado por git). Antes se generaba en cada build dentro de `dist/` y se publicaba.
+- **`vite:preloadError`** (`main.tsx`): la recarga tras un deploy (chunks viejos borrados) se permite una vez cada 10 s. Antes la marca de sesión no se borraba y, después de la primera recarga, la pestaña ya no se recuperaba de otro deploy.
+- **Chequeo del bundle** (`npm run check:bundle`, también en CI): falla si la carga inicial pasa 270 KB gzip o si hay ciclos de imports estáticos entre chunks (con Rolldown un ciclo da página en blanco aunque el build pase).
+
+### Changed - 2026-12-07 (arranque y auth, fase 3 del plan de rendimiento)
+
+Desplegar **después** de la API con la fase 1b (cookie de pista `qa_hint` y refresh que devuelve `user`). Con una API vieja funciona, pero hace llamadas de más.
+
+Antes, toda ruta privada esperaba a `auth/validate` sin pintar nada (`#root` vacío hasta ejecutar todo el JS). Con el access token vencido eran tres llamadas en serie: validate 401 → refresh → validate. Medido en local con red lenta y la sesión válida:
+
+- Primer arranque con el access token vencido: de 3 llamadas a 1, y la app pasa de 4,1 s a 3,6 s.
+- Recarga: la app ya no espera a validate. Con validate demorado 1,5 s, el sidebar real aparece a los ~430 ms.
+- En local la API responde en ms; en producción cada llamada cuesta 0,5–2 s, así que la ganancia es mayor.
+
+- **Shell estático y arranque de auth en `index.html`**:
+  - Un script inline lee la cookie de pista antes de descargar el JS.
+  - Según la pista, dispara `validate` (access vigente), `refresh` (vencido, o sin pista fuera de `/login`, para las sesiones de antes de la pista) o nada (sin pista en `/login`). La promesa queda en `window.__authBoot`.
+  - Marca `html[data-auth]`, que elige entre dos shells con estilos inline dentro de `#root`: el de la app (espejo de `LayoutSkeleton`, con el logo del sidebar y el reloj) y el del login (logo, "Iniciar Sesión" y la imagen de fondo, que son los elementos LCP según los selectors).
+  - `<link rel="preload">` del logo.
+  - React reemplaza el shell en el primer render.
+  - La regla del script es la misma que la de `lib/sessionHint.ts` y `lib/authBoot.ts`.
+- **Refresh entre pestañas** (`lib/apiClient.ts`):
+  - Single-flight por pestaña: todos los 401 esperan el mismo refresh.
+  - Web Lock `qa-auth-refresh` entre pestañas, compartido con el script de `index.html`.
+  - La pestaña que espera el lock y ve la pista renovada no repite el refresh: usa las cookies nuevas.
+  - Por qué: con dos pestañas refrescando a la vez, la que pierde presentaba un token ya rotado, y la Polla lo trata como reuso y revoca la sesión.
+  - Sin Web Locks (iOS 15.0–15.3), todo refresh espera al del arranque, y un 401 del refresh con la pista ya renovada cuenta como ok.
+  - Un 401 tardío (request que salió con la pista vieja y volvió cuando el refresh ya había terminado) repite el request sin pedir otro refresh.
+- **Refresh clasificado** (`lib/apiClient.ts`, `lib/authBoot.ts`):
+  - Solo 401/403 deslogean.
+  - 429, 5xx, timeout (10 s), red caída o un 502 del proxy no deslogean: el request falla con `SESSION_UNAVAILABLE` (503) y la sesión sigue.
+  - Antes, cualquier respuesta no OK del refresh deslogueaba, y un 429 se tomaba como éxito.
+  - Un refresh rechazado borra la pista.
+- **El usuario del refresh llega al `AuthProvider`** (evento `auth:session` en `lib/authEvents.ts`): no hace falta llamar a validate después de renovar.
+- **Timeout de 15 s en GET** (`apiClient.get` y `fetchRaw`), con error `TIMEOUT`. Una cancelación del que llama (TanStack Query) no se confunde con un timeout.
+- **Los requests esperan al refresh del arranque** (`apiClient.setBootGate`): sin esto, cada query de la primera pantalla recibía 401 y pedía su propio refresh.
+- **`AuthProvider` con snapshot** (`lib/sessionSnapshot.ts`, `providers/AuthProvider.tsx`):
+  - Con pista y snapshot de la visita anterior en `localStorage` (`qa_session_v1`), la app se pinta al instante con ese usuario (sesión optimista, `optimisticAuth`) mientras el servidor confirma.
+  - El snapshot guarda solo los campos de la UI: nada de teléfono, mail, dirección ni datos de login. Se borra en logout y cuando el servidor rechaza la sesión.
+  - Si la API no responde: con snapshot se sigue en la app; sin él, se reintenta a los 2, 5 y 10 s antes de mandar al login.
+  - Con el access vencido según la pista, validate va directo a refresh (una llamada).
+  - El refresh proactivo se programa desde la pista (un minuto antes del vencimiento, con jitter) en lugar de cada 13–14 min fijos.
+  - Al volver a una pestaña dormida con el token vencido, se renueva enseguida.
+  - El `user` mantiene la misma referencia si no cambió: el polling de validate cada 5 min ya no re-renderiza a todos.
+  - El timer del refresh proactivo no se reprograma después de un logout (un refresh en vuelo al desmontar). Si la pista no se renueva reintenta cada 30 s, no cada 5 s. Sin pista (API anterior a la 1b) no hay timer: antes quedaba en loop de refresh cada 5 s; ahora alcanza con el polling de validate.
+- **Desfase de reloj** (`lib/sessionHint.ts`):
+  - Después de cada login o refresh se guarda la diferencia con el reloj del servidor (`qa_clock_skew`), solo si la respuesta trajo una pista nueva. Calibrar contra una pista vieja guardaba un desfase falso.
+  - El arranque la aplica: con un teléfono con la hora corrida, el arranque llamaría a validate con el token vencido (o a refresh con el vigente).
+  - Si la pista dice "vigente" pero validate da 401, se prueba refresh antes de desloguear.
+- **Pestañas sincronizadas** (`AuthProvider`, evento `storage` sobre el snapshot): un logout en una pestaña lleva a las demás al login; un login (o un cambio de usuario) en otra pestaña se toma con validate. Si el usuario cambia, se vacía la caché de queries: no quedan datos del anterior.
+- **Logout con el access vencido** (`AuthProvider.logout`): ahora pasa por refresh ante 401 y repite. Antes, con la pestaña dormida, el logout recibía 401, la API no revocaba la sesión ni borraba las cookies, y la próxima carga volvía a entrar sola con el refresh token.
+- **Login sin refresh ante 401** (`AuthProvider.login` con `_skipRefreshRetry`): antes una contraseña incorrecta disparaba un refresh, y el mensaje que se mostraba era el de ese refresh fallido. Ahora se muestra el de la API (incluye bloqueo por intentos).
+- **Headers** (`apiClient`): los del que llama se suman a los base. Antes los reemplazaban y se perdía `X-Requested-With`.
+- **Guard** (`protected/protected-routes.tsx`): con snapshot renderiza la app sin esperar; sin snapshot, `LayoutSkeleton` mientras responde el arranque.
+- **Chunks y datos en paralelo con la auth**:
+  - `lib/startAuthBoot.ts`, llamado en `main.tsx` antes del primer render, precarga ya mismo el chunk del Layout y el de la ruta actual.
+  - Apenas la sesión responde ok, precarga los datos de la ruta. Hoy solo `/make-plays`: turnos y quinielas del día, `schedule-lottery` y todas las quinielas.
+  - `hooks/fetchs/lottery/useLotteries.ts`, `schedule/useSchedules.ts` y `schedule-lottery/useScheduleLottery.ts` exportan sus `queryOptions` (misma clave y fetcher para el hook y la precarga, con `queryClient.query`, que reemplaza a `prefetchQuery`, deprecado).
+  - `hooks/usePrefetchRoute.ts` exporta `prefetchRouteChunk`. El mapa de rutas se corrige: `/lotteries` precargaba la página de "Quinielas a jugarse"; se suman `/upcoming-lotteries` y `/organizations`.
+  - El `Suspense` del Layout usa `LayoutSkeleton` (igual al shell) en lugar de un spinner a pantalla completa.
+- **Árbol estable** (`pages/App.tsx`, `components/layout/index.tsx`):
+  - Se elimina `ConditionalProviders`, que remontaba toda la app (router incluido) al confirmarse la sesión.
+  - `ClockProvider` pasa al Layout, el único lugar que lo usa.
+  - Se borran `providers/modal-provider.tsx` y `contexts/modal-context.tsx`, que no tenían consumidores.
+  - `queryClient` se mueve a `lib/queryClient.ts`, para que la precarga lo use sin un import circular con las rutas. `pages/App.tsx` lo reexporta.
+- Tests: `__tests__/index-auth-boot.test.ts` (corre el script real de `index.html` en un contexto aislado), `__tests__/api-client-refresh.test.ts`, `__tests__/session-boot.test.ts`, y el helper `__tests__/browser-env.ts`.
+
+### Fixed - 2026-12-07 (CLS e INP, fase 2 del plan de rendimiento)
+
+Arreglos chicos guiados por los selectors de Speed Insights (30 días al 7-dic).
+
+- **Logo con su proporción real** (`components/logo/index.tsx`): `width={300} height={102}` (el tamaño del archivo) y `h-auto`. Antes declaraba 200×200, así que el navegador reservaba un cuadrado y el contenido saltaba al cargar la imagen. Es el LCP del login en desktop.
+- **`useMediaQuery` correcto desde el primer render** (`hooks/useMediaQuery.ts`): usa `useSyncExternalStore` sobre `matchMedia`. Antes arrancaba en `false` y se corregía en un efecto, así que en pantallas de 1440px o más los encabezados (`HeaderSection`, Jugadas y aciertos, Resultados, Quinielas a jugarse) se dibujaban chicos y crecían un frame después, empujando la página. `useIsMobile` (`hooks/use-mobile.ts`) pasa a usarlo. Se borra `hooks/use-mobile.tsx`, un duplicado que nunca se usaba (el `.ts` tiene prioridad al resolver el import).
+- **Jugadas y aciertos sin salto al cargar** (`features/plays-and-hits/plays-and-hits-table.tsx`): mientras carga la primera página se muestra la tabla con su encabezado real y 10 filas de relleno (3 tarjetas en mobile), en vez de un spinner centrado. CLS en desktop: 0.24 (spinner) y 0.22 (filas); en mobile, 0.34 (tarjeta).
+- **Repetir ticket** (`components/modals/repeat-ticket-modal.tsx`): mientras llegan los turnos y sus quinielas, la grilla muestra 6 fieldsets de relleno. Antes la grilla aparecía tarde y empujaba el bloque "Total / Seleccionar todas" (CLS 0.45–0.50 en mobile, el peor de QuiniApp). `features/make-plays/header-play-detail.tsx`: el `Suspense` del modal ya no muestra "Cargando…" dentro del header de la página (empujaba el contenido mientras bajaba el chunk).
+- **Quinielas a jugarse** (`features/upcoming-lotteries/schedules-list.tsx`): el relleno de la lista de turnos tiene una fila, como la lista real; con dos, la tarjeta de abajo saltaba al cargar.
+- **Scrollbar** (`components/layout/index.tsx`): `scrollbar-gutter: stable` en `<main>`, para que el contenido no se angoste cuando aparece la barra.
+- **Tema** (`index.html`): `class="dark"` en `<html>`. La app es solo oscura; antes la clase la agregaba `ThemeProvider` después de montar.
+- **Botón del login** (`features/login/index.tsx`): se deshabilita con `isSubmitting` del formulario, no con el `loading` de `AuthProvider`, que también está en `true` mientras se valida la sesión al arrancar y dejaba el botón diciendo "Iniciando Sesión…" sin que nadie lo tocara.
+- **Sidebar** (`components/aside/index.tsx`): tocar la sección en la que ya estás refresca sus datos con `queryClient.invalidateQueries()` en vez de recargar la página entera (`navigate(0)`: JS, sesión y todas las queries de nuevo). El ítem activo se deriva de la URL (antes se seteaba estado dentro de un `useMemo`); un grupo abierto se sigue resaltando en su lugar.
+
+### Added - 2026-12-07 (medición de Web Vitals, fase 0 del plan de rendimiento)
+
+- **Route en Speed Insights** (`components/speed-insights/index.tsx`, `lib/speedInsightsRoute.ts`, `pages/App.tsx`): todas las rutas quedan bajo una ruta raíz sin path (`id: 'Root'`) cuyo elemento, `RouteReporter`, calcula el patrón de la ruta actual con `computeRoute` de `@vercel/speed-insights/react` (la función que usa su integración de Remix) y lo publica en un store chico (`useSyncExternalStore`). `<SpeedInsightsWithRoute />` lo pasa en la prop `route`. Por qué: sin esa prop la pestaña Routes del dashboard mostraba todo como "Unknown". Hoy ninguna ruta tiene parámetros, así que route = path; las URLs que no existen se agrupan como `/[*]`.
+  - `<SpeedInsights>` sale de `ConditionalProviders` y va al final de `QueryClientProvider`: `ConditionalProviders` remonta su contenido al loguearse, y un `<SpeedInsights>` remontado no vuelve a enganchar `setRoute`, así que el route quedaba fijo en el primero.
+  - Arranca con el pathname de la carga, para que la primera medición ya lleve route. Nunca se pasa `route={null}` (el paquete lo toma como "no inyectar el script").
+- **Atribución de Web Vitals en el dispositivo** (`lib/vitalsDebug.ts`, `main.tsx`, dependencia nueva `web-vitals` 6.2): con `localStorage.setItem('vitals_debug', '1')` y recargando, cada medición de LCP, INP, CLS, FCP y TTFB queda en `window.__vitals` con el selector del elemento responsable y el desglose del tiempo, y se dibuja en un cartel abajo a la izquierda. Sirve para ver en un celular o una PC concretos lo que Speed Insights muestra como selector. Sin la clave, `web-vitals` no se descarga.
+  - El cartel es un `<canvas>` de tamaño fijo: un `<pre>` aparecía él mismo como LCP y como fuente de CLS.
+  - No usa la consola porque el build borra `console.*`.
+  - `vite.config.ts`: `web-vitals` queda fuera del grupo `vendor` para que sea un chunk diferido (en `vendor` se precargaba para todos).
+  - Tests: `__tests__/speed-insights-route.test.ts`, `__tests__/vitals-debug.test.ts`.
+
+### Fixed - 2026-12-06 (modal de edición de usuarios)
+
+- **`UpdateUserModal` y `useUpdateUser`**: el select "Tipo de usuario" ofrece solo los tipos que el rol actual puede asignar (`canManageUserType`), más el tipo actual del usuario para que siga mostrándose; con el rol aún sin cargar no ofrece ninguno más. `useUpdateUser` suma `onError` con `toast.error(error.message)`: antes los 403/400 nuevos de la API (tipo de igual o mayor jerarquía, usuario vacío, teléfono con espacios o `+`) fallaban sin avisar.
+
+### Added - 2026-12-06 (bloqueo de usuarios)
+
+- **Bloquear y desbloquear usuarios desde la tabla** (`features/user-list/user-table.tsx`, `components/modals/BlockUserModal.tsx`, `hooks/mutations/users/useSetUserDisabled.ts`, `routes/routes.ts`): la columna "Estado" muestra "Bloqueado" (rojo), "Bloqueo por intentos" (con el botón de desbloquear cuenta de siempre) o "Activo", y suma un botón `Lock`/`LockOpen` que abre el modal de confirmación. La mutación llama a `PUT /user/:id/disabled` e invalida `['users']`.
+- **Botones según jerarquía**: Editar, Contraseña y Bloquear solo aparecen en las filas de usuarios que el rol actual puede gestionar (`canManageUserType`); en las demás la celda queda vacía.
+
+### Fixed - 2026-12-06
+
+- **Eliminar una organización avisa si falla** (`features/organizations/index.tsx`): `handleConfirmDelete` mostraba el error solo en consola; ahora también lanza un `toast.error` con el mensaje de la API (por ejemplo, que la organización por defecto no se puede eliminar).
+
 ### Changed - 2026-11-24
 
 - **El parte diario dice de qué juego es** (`functions/exportDiarioPDF.ts`): el título dentro del PDF pasa de `Parte diario` a `Quiniela · Parte diario`. El nombre del archivo no cambia.

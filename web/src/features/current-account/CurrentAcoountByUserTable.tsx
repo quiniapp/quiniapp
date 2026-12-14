@@ -116,7 +116,7 @@ const CurrentAcoountByUserTable = () => {
         <Flex className="items-center max-sm:flex-col max-sm:items-start w-full sm:w-auto">
           <Label className="text-sm mr-2 text-muted-foreground max-sm:mb-1">A la Fecha:</Label>
           <SelectDayToSearch
-            selectedDay={date ?? today}
+            selectedDay={date ?? currentAccount?.date ?? today}
             onDayChange={handleDayChange}
             toDate={dayjs().toDate()}
           />

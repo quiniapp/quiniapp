@@ -10,7 +10,7 @@ import {
 import { useAuth } from '@/providers/AuthContext';
 import { useDrawCatalogs, useGroups } from '@/hooks/fetchs/useCatalogs';
 import { useMyGroupEditionLiquidations } from '@/hooks/fetchs/usePollaData';
-import { EmptyState, ErrorState, PageHeader } from '@/components/PageHeader';
+import { EmptyState, ErrorState, PageHeader, LoadingState } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -161,7 +161,7 @@ const AdminEditionLiquidations = () => {
   };
 
   if (isError && !data) return <ErrorState onRetry={() => void refetch()} />;
-  if (!data) return <EmptyState message={isFetching ? 'Cargando…' : 'No se pudo cargar.'} />;
+  if (!data) return isFetching ? <LoadingState /> : <EmptyState message="No se pudo cargar." />;
   if (data.length === 0) return <EmptyState message="Todavía no hay liquidaciones de tu grupo" />;
 
   const actions = (item: IPollaGroupEditionLiquidation) => {

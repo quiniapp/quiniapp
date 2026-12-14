@@ -10,6 +10,16 @@
 export const POLLA_ACCESS_TOKEN_COOKIE = 'polla_access_token';
 export const POLLA_REFRESH_TOKEN_COOKIE = 'polla_refresh_token';
 
+/**
+ * Cookie de pista de sesión, legible desde JS (las del token son httpOnly). No
+ * lleva el token: su valor es hasta cuándo vale el access token (epoch en ms).
+ * La pone la API en login y refresh, dura lo mismo que el refresh token y se
+ * borra en logout. Con ella el arranque de la web sabe, antes de cargar React,
+ * si llamar a validate (access vigente), a refresh (vencido) o a nada (sin
+ * sesión). Si un refresh es rechazado, la web la borra.
+ */
+export const POLLA_HINT_COOKIE = 'polla_hint';
+
 /** Vida del access token. El refresh token lo renueva en silencio. */
 export const POLLA_ACCESS_TOKEN_TTL = '15m';
 export const POLLA_REFRESH_TOKEN_TTL = '30d';
