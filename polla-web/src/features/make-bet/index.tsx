@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import { toast } from 'react-hot-toast';
-import { Repeat2 } from 'lucide-react';
+import { CircleCheck, Repeat2 } from 'lucide-react';
 import {
   POLLA_BET_IDENTIFIER_MAX,
   POLLA_BET_GAME_STATUS_LABEL,
@@ -182,6 +182,11 @@ export const MakeBetPage = () => {
           setNumbers(createEmptyPollaNumbers());
           // Listo para cargar el próximo ticket sin tocar el mouse.
           boxesRef.current?.focusFirst();
+          // Aviso antes de que se abra la impresión (el Súper ya recibe el
+          // suyo, con el número, desde printTickets).
+          if (!isAssistant) {
+            toast.success(`Ticket ${bet.ticket_number} cargado`, { duration: 6000 });
+          }
 
           await printTickets([bet], edition);
         },
@@ -345,11 +350,15 @@ export const MakeBetPage = () => {
           </Button>
 
           {lastTickets.length > 0 && (
-            <div role="status" className="rounded-md border p-3 text-sm">
-              <p className="mb-1 font-medium">
+            <div
+              role="status"
+              className="rounded-md border border-success bg-success/10 p-3 text-sm"
+            >
+              <p className="mb-1 flex items-center gap-1.5 font-medium">
+                <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-success" />
                 {lastTickets.length === 1
-                  ? 'Último ticket cargado'
-                  : `Últimos ${lastTickets.length} tickets cargados`}
+                  ? 'Ticket cargado correctamente'
+                  : `${lastTickets.length} tickets cargados correctamente`}
               </p>
               <ul className="flex flex-col gap-1">
                 {lastTickets.map((bet) => (

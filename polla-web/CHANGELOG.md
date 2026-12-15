@@ -4,6 +4,11 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-14 (aviso al cargar un ticket)
+
+- **Cargar jugada** (`features/make-bet/index.tsx`): al cargar un ticket sale enseguida el aviso "Ticket {número} cargado" (6 s), antes de que se abra la impresión. Antes decía "Jugada cargada" recién después de recargar ediciones, jugadas, ventas y cuentas (~1 s en producción) e inmediatamente se abría la impresión, que lo tapaba. El Súper sigue con su aviso de siempre. El recuadro del último ticket queda en verde con el título "Ticket cargado correctamente" (o "N tickets cargados correctamente" al repetir), así la confirmación sigue a la vista después de imprimir.
+- **`useApiMutation`** (`hooks/useApi.ts`): nueva opción `awaitInvalidate` (default `true`). Con `false`, las listas invalidadas se recargan en segundo plano y `isPending`, el aviso y los callbacks de `mutate` llegan apenas responde la API. La usa `useCreateBet` (`hooks/mutations/usePollaMutations.ts`), que ya no tiene `successMessage`: el aviso lo da Cargar jugada.
+
 ### Removed - 2026-12-14 (alta de usuarios de calle)
 
 - **Usuarios** (`features/users/index.tsx`): el alta ya no ofrece "De calle". En la polla no hay pasadores ni jugadores de calle: el nombre de quien juega va en el identificador de cada ticket. Todo usuario nuevo lleva usuario y contraseña, y el alta avisa "El usuario es obligatorio" si falta.
