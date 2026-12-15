@@ -234,7 +234,9 @@ export const useCreateBet = () =>
     }
   >('post', BACKEND_ROUTES.bet.base, {
     invalidate: ['polla-bets', 'polla-editions', 'polla-sales', 'polla-current-accounts'],
-    successMessage: 'Jugada cargada',
+    // El aviso (con el número de ticket) y la impresión no esperan a que se
+    // recarguen las listas. El aviso lo da Cargar jugada.
+    awaitInvalidate: false,
   });
 
 export const useUpdateBet = () =>

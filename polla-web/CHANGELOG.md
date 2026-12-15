@@ -4,6 +4,17 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-14 (aviso al cargar un ticket)
+
+- **Cargar jugada** (`features/make-bet/index.tsx`): al cargar un ticket sale enseguida el aviso "Ticket {número} cargado" (6 s), antes de que se abra la impresión. Antes decía "Jugada cargada" recién después de recargar ediciones, jugadas, ventas y cuentas (~1 s en producción) e inmediatamente se abría la impresión, que lo tapaba. El Súper sigue con su aviso de siempre. El recuadro del último ticket queda en verde con el título "Ticket cargado correctamente" (o "N tickets cargados correctamente" al repetir), así la confirmación sigue a la vista después de imprimir.
+- **`useApiMutation`** (`hooks/useApi.ts`): nueva opción `awaitInvalidate` (default `true`). Con `false`, las listas invalidadas se recargan en segundo plano y `isPending`, el aviso y los callbacks de `mutate` llegan apenas responde la API. La usa `useCreateBet` (`hooks/mutations/usePollaMutations.ts`), que ya no tiene `successMessage`: el aviso lo da Cargar jugada.
+
+### Removed - 2026-12-14 (alta de usuarios de calle)
+
+- **Usuarios** (`features/users/index.tsx`): el alta ya no ofrece "De calle". En la polla no hay pasadores ni jugadores de calle: el nombre de quien juega va en el identificador de cada ticket. Todo usuario nuevo lleva usuario y contraseña, y el alta avisa "El usuario es obligatorio" si falta.
+- **Editar usuario** (`features/users/EditUserDialog.tsx`): el interruptor "De calle" aparece solo en los que ya eran de calle, para pasarlos a aplicación (con usuario y contraseña). Ya no se puede pasar un usuario de aplicación a calle.
+- **Sin cambios**: la API, el schema y la base siguen aceptando `is_street` (los de calle que existan quedan igual, con su marca "Calle" en la lista y sin blanqueo de contraseña).
+
 ### Fixed - 2026-12-14 (no se imprimía ningún PDF)
 
 - **Tickets, liquidaciones y demás PDF** (`features/bets/usePollaTicketPrinter.ts`): desde el deploy del 2026-12-13, importar jsPDF fallaba con `SyntaxError: Export 'init_jspdf_es_min' is not defined in module` y no salía ningún PDF (ticket al cargar o repetir, reimpresión, liquidaciones). La precarga en idle de la fase 7 (`import('jspdf')` en el hook) hacía que Rolldown armara un chunk (`lib-esm-*`) que exporta un nombre que no define. El build pasaba y el error recién aparecía en el navegador. Se quita la precarga: el primer ticket baja el chunk de PDF y el service worker lo deja en caché para los siguientes.

@@ -172,6 +172,12 @@ export const flattenPages = <T>(pages?: PollaPage<T>[]) => ({
 interface ApiMutationConfig<TVariables> {
   /** Prefijos de query key a invalidar al terminar. */
   invalidate?: string[];
+  /**
+   * Esperar la recarga de lo invalidado antes de dar por terminada la
+   * mutación (default). Con `false` recarga en segundo plano: `isPending`, el
+   * aviso y los callbacks de `mutate` llegan apenas responde la API.
+   */
+  awaitInvalidate?: boolean;
   successMessage?: string;
   buildUrl?: (variables: TVariables) => string;
 }
@@ -193,11 +199,12 @@ export const useApiMutation = <TData, TVariables>(
     },
     ...rest,
     onSuccess: async (data, variables, onMutateResult, context) => {
-      await Promise.all(
+      const refetches = Promise.all(
         (config.invalidate ?? []).map((prefix) =>
           queryClient.invalidateQueries({ queryKey: [prefix], exact: false })
         )
       );
+      if (config.awaitInvalidate ?? true) await refetches;
       if (config.successMessage) toast.success(config.successMessage);
       onSuccess?.(data, variables, onMutateResult, context);
     },
