@@ -8,7 +8,6 @@ import {
   POLLA_USER_TYPE_LABEL,
   IPollaUserEntityFront,
   IPollaUserOption,
-  canBePollaStreetUser,
   canResetPollaPassword,
   pollaCashierCode,
   pollaUserListTypes,
@@ -58,7 +57,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { ResetPasswordDialog } from '@/components/ResetPasswordDialog';
-import { Switch } from '@/components/ui/switch';
 import { groupLabel } from '@/lib/pollaGroups';
 import { EditUserDialog } from './EditUserDialog';
 
@@ -71,8 +69,6 @@ const emptyForm = {
   number: '',
   fee: '',
   polla_group_id: '',
-  /** De calle: sin usuario ni contraseña, no entra (solo pasadores y jugadores). */
-  is_street: false,
 };
 
 /** Pasadores y jugadores se buscan por número para cargarles jugadas. */
@@ -177,14 +173,19 @@ export const UsersPage = () => {
       return;
     }
 
-    const isStreet = canBePollaStreetUser(form.user_type) && form.is_street;
+    // Todos entran con usuario y contraseña: no se dan de alta usuarios de calle
+    // (el nombre de quien juega va en el identificador de cada ticket).
+    if (!form.username.trim()) {
+      toast.error('El usuario es obligatorio');
+      return;
+    }
+
     const payload: Record<string, unknown> = {
       user_type: form.user_type,
       name: form.name.trim(),
       last_name: form.last_name.trim() || null,
-      // De calle: sin usuario ni contraseña.
-      username: isStreet ? null : form.username.trim() || null,
-      ...(isStreet ? { is_street: true } : { password: form.password }),
+      username: form.username.trim(),
+      password: form.password,
       number: needsNumber(form.user_type) && form.number ? Number(form.number) : null,
       // El grupo queda fijo desde el alta: el del admin lo pone el backend.
       polla_group_id: isGroupAdmin ? null : form.polla_group_id || null,
@@ -427,44 +428,25 @@ export const UsersPage = () => {
                     </div>
                   )}
 
-                  {canBePollaStreetUser(form.user_type) && (
-                    <div className="flex items-center gap-2 sm:col-span-2">
-                      <Switch
-                        id="new-user-street"
-                        checked={form.is_street}
-                        onCheckedChange={(checked) =>
-                          setForm({ ...form, is_street: checked, username: '', password: '' })
-                        }
-                      />
-                      <Label htmlFor="new-user-street">
-                        De calle (sin usuario ni contraseña: no entra, solo identifica sus tickets)
-                      </Label>
-                    </div>
-                  )}
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="new-user-username">Usuario</Label>
+                    <Input
+                      id="new-user-username"
+                      autoComplete="off"
+                      value={form.username}
+                      onChange={(e) => setForm({ ...form, username: e.target.value })}
+                    />
+                  </div>
 
-                  {!(canBePollaStreetUser(form.user_type) && form.is_street) && (
-                    <>
-                      <div className="flex flex-col gap-1">
-                        <Label htmlFor="new-user-username">Usuario</Label>
-                        <Input
-                          id="new-user-username"
-                          autoComplete="off"
-                          value={form.username}
-                          onChange={(e) => setForm({ ...form, username: e.target.value })}
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1">
-                        <Label htmlFor="new-user-password">Contraseña</Label>
-                        <PasswordInput
-                          id="new-user-password"
-                          autoComplete="new-password"
-                          value={form.password}
-                          onChange={(e) => setForm({ ...form, password: e.target.value })}
-                        />
-                      </div>
-                    </>
-                  )}
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="new-user-password">Contraseña</Label>
+                    <PasswordInput
+                      id="new-user-password"
+                      autoComplete="new-password"
+                      value={form.password}
+                      onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    />
+                  </div>
 
                   {picksCashier && (
                     <UserSearchPicker

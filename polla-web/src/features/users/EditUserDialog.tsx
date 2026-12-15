@@ -5,7 +5,6 @@ import {
   IPollaUserEntityFront,
   POLLA_USER_TYPE,
   POLLA_USER_TYPE_LABEL,
-  canBePollaStreetUser,
   isPollaSuperRole,
 } from '@helper/polla/types/user.type';
 import { IPollaGroupEntityFront } from '@helper/polla/types/catalog.type';
@@ -37,15 +36,16 @@ interface EditUserDialogProps {
 
 /**
  * Datos del usuario. La contraseña se cambia aparte, con el blanqueo; solo se
- * pone acá al pasar a aplicación a un usuario de calle (que no tenía). El
- * grupo del pasador queda fijo desde el alta (el jugador toma el de su
- * pasador).
+ * pone acá al pasar a aplicación a un usuario de calle (que no tenía). Ya no
+ * se crean usuarios de calle: el interruptor aparece solo en los que quedaron,
+ * para pasarlos a aplicación. El grupo del pasador queda fijo desde el alta (el
+ * jugador toma el de su pasador).
  */
 export const EditUserDialog = ({ user, groups, canEditFee, onClose }: EditUserDialogProps) => {
   const { role } = useAuth();
   const isCashier = user.user_type === POLLA_USER_TYPE.CASHIER;
   const hasNumber = isCashier || user.user_type === POLLA_USER_TYPE.PLAYER;
-  const canBeStreet = canBePollaStreetUser(user.user_type);
+  const isStreetUser = user.is_street;
   // El % de ganancia del admin de grupo lo fijan los que liquidan el grupo.
   const editsAdminPercentage =
     user.user_type === POLLA_USER_TYPE.ADMIN && Boolean(role && isPollaSuperRole(role));
@@ -78,7 +78,7 @@ export const EditUserDialog = ({ user, groups, canEditFee, onClose }: EditUserDi
       last_name: form.last_name.trim() || null,
       username: form.is_street ? null : form.username.trim() || null,
       disabled: form.disabled,
-      ...(canBeStreet ? { is_street: form.is_street } : {}),
+      ...(isStreetUser ? { is_street: form.is_street } : {}),
       ...(toApp ? { password: form.password } : {}),
       ...(hasNumber ? { number: form.number ? Number(form.number) : null } : {}),
       ...(isCashier && canEditFee ? { fee: form.fee === '' ? null : Number(form.fee) } : {}),
@@ -105,16 +105,6 @@ export const EditUserDialog = ({ user, groups, canEditFee, onClose }: EditUserDi
     const parsed = updatePollaUserSchema.safeParse(payload);
     if (!parsed.success) {
       toast.error(parsed.error.issues[0]?.message ?? 'Revisá los datos');
-      return;
-    }
-
-    if (
-      form.is_street &&
-      !user.is_street &&
-      !window.confirm(
-        `${user.name} pasa a ser de calle: se borran su usuario y su contraseña y no va a poder entrar. ¿Seguir?`
-      )
-    ) {
       return;
     }
 
@@ -229,7 +219,7 @@ export const EditUserDialog = ({ user, groups, canEditFee, onClose }: EditUserDi
             )}
           </div>
 
-          {canBeStreet && (
+          {isStreetUser && (
             <div className="flex items-center gap-2">
               <Switch
                 id="edit-user-street"
@@ -237,7 +227,7 @@ export const EditUserDialog = ({ user, groups, canEditFee, onClose }: EditUserDi
                 onCheckedChange={(checked) => setForm({ ...form, is_street: checked })}
               />
               <Label htmlFor="edit-user-street">
-                De calle (sin usuario ni contraseña, no entra)
+                De calle (sin usuario ni contraseña, no entra). Apagalo para darle acceso.
               </Label>
             </div>
           )}
