@@ -1,4 +1,7 @@
 // /api/api-proxy.ts
+// TypeScript 6 ya no suma @types/node por su cuenta y Vercel compila esta función con el
+// tsconfig.json de la app (sin "node" en `types`): sin esto, el log del build muestra TS2591.
+/// <reference types="node" />
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 // Lo que agrega el runtime de Node de Vercel sobre req/res y usa este proxy. Antes venía de
