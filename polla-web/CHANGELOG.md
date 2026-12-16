@@ -4,6 +4,10 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-15 (errores de tipos del proxy en el build de Vercel)
+
+- **`api/api-proxy.ts`**: `/// <reference types="node" />` al principio. TypeScript 6 ya no incluye `@types/node` por defecto y Vercel compila la función con `tsconfig.json` de la app, que no lo pide: el log de cada build mostraba 13 `TS2591` (`process`, `Buffer`, `node:http`). No cortaban el build ni cambiaban el código generado. Verificado con los diagnósticos del archivo con TypeScript 6.0.3: 13 errores antes, 0 después.
+
 ### Changed - 2026-12-15 (PDF de tickets de la edición en un worker)
 
 - **"Compartir PDF" de tickets** (`features/bets/ShareTicketsPdfButton.tsx`, en Jugadas, Administrar jugadas y Premios): el PDF se arma en un Web Worker (`functions/editionTicketsPdf.worker.ts`) y la pantalla sigue respondiendo mientras tanto. Antes `autoTable` armaba todas las filas en el hilo principal de una sola vez: con 5000 tickets son ~2,7 s de pantalla congelada en una PC (más en un celular). Medido en local con el build: 5000 tickets, 2,7 s en el worker y ninguna tarea larga en el hilo principal.

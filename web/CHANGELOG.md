@@ -4,6 +4,10 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-15 (errores de tipos del proxy en el build de Vercel)
+
+- **`api/api-proxy.ts`**: `/// <reference types="node" />` al principio. TypeScript 6 ya no incluye `@types/node` por defecto y Vercel compila la función con `tsconfig.json` de la app, que no lo pide: el log de cada build mostraba 11 `TS2591` (`process`, `Buffer`, `node:http`). No cortaban el build ni cambiaban el código generado. Verificado con los diagnósticos del archivo con TypeScript 6.0.3: 11 errores antes, 0 después.
+
 ### Changed - 2026-12-14
 
 - **`scripts/check-bundle.mjs`** (`npm run check:bundle`, también en CI): además de ciclos y presupuesto, parsea cada chunk como módulo ES y falla si alguno no parsea. En polla-web Rolldown emitió un chunk que exportaba un nombre sin definirlo: el build pasó y todos los PDF fallaban en el navegador. Web no estaba afectado (sus chunks pasan el chequeo).
