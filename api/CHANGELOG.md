@@ -10,6 +10,13 @@ All notable changes to the API workspace are documented in this file.
 
 > **Despliegue (bloqueo de usuarios):** sin migración. Desplegar la API antes que la web: el botón Bloquear llama a una ruta nueva (`PUT /user/:id/disabled`) y una API vieja responde 404. La API nueva tiene que llegar a todas las instancias (Railway y Render), porque solo el middleware nuevo revisa `disabled`.
 
+### Changed - 2026-12-15 (límites por usuario, no por IP)
+
+- **`src/middlewares/rate-limit-key.ts`** (nuevo, `rateLimitKey`): clave de los límites de las rutas privadas y de sesión (refresh, validate, logout) de las dos apps. Si el pedido trae un token válido de su app (access, o refresh si no hay access) la clave es el usuario (`qa:<user_id>` / `polla:<polla_user_id>`); si no, la IP, con IPv6 agrupado por /56 (`ipKeyGenerator`). La API ve la IP del proveedor de internet del cliente: varias terminales de una agencia, o clientes detrás de la misma IP, compartían el cupo y se frenaban entre sí (privadas: 80 pedidos cada 10 s → +2 s cada uno; sesión: 15 cada 10 s → +3 s). Un token inventado no verifica y cuenta por IP. La clave se calcula una vez por pedido.
+- **`src/middlewares/rate-limit.middleware.ts`**: `authSlowDown`, `authRateLimit`, `privateSlowDown` y `privateRateLimit` usan `rateLimitKey`. Login y públicas siguen por IP (protección contra fuerza bruta). Mismos umbrales y variables de entorno.
+- Tests en `rate-limit-key.test.ts` (claves, tokens inventados, Polla vs QuiniApp, IPv6, y `express-slow-down` con dos usuarios de la misma IP). Probado contra la API local con el umbral en 3: el 4.º pedido de un usuario se demora 1,5 s y otro usuario de la misma IP no se frena.
+- **Despliegue:** sin migración ni variables nuevas. Railway y Render con la misma versión.
+
 ### Added - 2026-12-11 (Cta Cte en un viaje, fase 7 del plan de rendimiento)
 
 - **`GET /current-account?date=latest`** (`src/current-account/route/current-account.route.ts`): devuelve `{ date, currentAccount }` con la fecha más reciente del alcance del rol (la misma que `GET /latest-date`) y sus cuentas, con los mismos filtros de grupo. Sin cuentas corrientes: `{ date: null, currentAccount: [] }`. El front ya no espera `/latest-date` para pedir las cuentas. Aditivo: sin `date=latest` la respuesta no cambia, y `/latest-date` sigue.
