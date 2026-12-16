@@ -4,6 +4,12 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-15 (PDF de tickets de la edición en un worker)
+
+- **"Compartir PDF" de tickets** (`features/bets/ShareTicketsPdfButton.tsx`, en Jugadas, Administrar jugadas y Premios): el PDF se arma en un Web Worker (`functions/editionTicketsPdf.worker.ts`) y la pantalla sigue respondiendo mientras tanto. Antes `autoTable` armaba todas las filas en el hilo principal de una sola vez: con 5000 tickets son ~2,7 s de pantalla congelada en una PC (más en un celular). Medido en local con el build: 5000 tickets, 2,7 s en el worker y ninguna tarea larga en el hilo principal.
+- **`buildEditionTicketsPdf`** (`functions/buildEditionTicketsPdf.ts`): crea un worker por PDF y lo cierra al terminar. Si el worker no arranca (navegador sin module workers, chunk de un deploy anterior), arma el PDF en el hilo principal como antes; si el PDF falla adentro del worker, muestra el error sin rehacerlo. Tests en `__tests__/bets/edition-tickets-pdf-worker.test.ts`.
+- **`vite.config.ts`**: `worker.format: 'es'` (jsPDF importa de forma dinámica y el formato IIFE no admite chunks aparte) y `worker.rolldownOptions.output.minify: true` (el build de los workers no pasa por terser: sin esto jsPDF salía sin minificar, 571 KB). El worker trae su propia copia de jsPDF y autotable (~145 KB gzip), que se baja la primera vez que se genera este PDF: queda fuera del precache del service worker, como el resto de lo de PDF.
+
 ### Changed - 2026-12-14 (aviso al cargar un ticket)
 
 - **Cargar jugada** (`features/make-bet/index.tsx`): al cargar un ticket sale enseguida el aviso "Ticket {número} cargado" (6 s), antes de que se abra la impresión. Antes decía "Jugada cargada" recién después de recargar ediciones, jugadas, ventas y cuentas (~1 s en producción) e inmediatamente se abría la impresión, que lo tapaba. El Súper sigue con su aviso de siempre. El recuadro del último ticket queda en verde con el título "Ticket cargado correctamente" (o "N tickets cargados correctamente" al repetir), así la confirmación sigue a la vista después de imprimir.

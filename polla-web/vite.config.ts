@@ -90,13 +90,23 @@ export default defineConfig({
     serviceWorker({
       enabled: enableServiceWorker,
       exclude: [
-        // Lo del PDF se guarda en caché recién cuando se usa.
-        /^assets\/(?:pdf-vendor|jspdf\.es\.min|html2canvas|index\.es|purify\.es)-/,
+        // Lo del PDF se guarda en caché recién cuando se usa. El worker del PDF
+        // de tickets tiene su propia copia de jsPDF y de autotable.
+        /^assets\/(?:pdf-vendor|jspdf\.es\.min|jspdf\.plugin\.autotable|html2canvas|index\.es|purify\.es|editionTicketsPdf\.worker)-/,
         // Íconos de instalación (hasta 176 KB): el navegador los pide al instalar.
         /^icons\/(?!favicon-)/,
       ],
     }),
   ],
+
+  // Workers como módulos ES: el del PDF de tickets importa jsPDF, que a su vez
+  // importa de forma dinámica (html2canvas, dompurify), y el formato por
+  // defecto (IIFE) no admite chunks aparte. El build de los workers no pasa por
+  // terser (`build.minify`): sin `minify` salía sin minificar (jsPDF, 571 KB).
+  worker: {
+    format: 'es',
+    rolldownOptions: { output: { minify: true } },
+  },
 
   css: {
     postcss: {
