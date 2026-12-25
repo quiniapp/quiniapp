@@ -4,6 +4,14 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-25 (generar liquidación en el celular)
+
+- **`components/modals/GenerateLiquitationModal.tsx`**: en el celular era una tabla de 12 columnas más alta que la pantalla, con el título y los botones inalcanzables. Ahora ocupa toda la pantalla y por debajo de 768px muestra una tarjeta por cuenta (Reclamos, Cobros y Pagos con campos de 44px y texto de 16px, para que iOS no haga zoom). Los botones quedan fijos abajo, en el celular con el Total general arriba. En desktop sigue la tabla.
+  - El botón muestra "Generando…" y se deshabilita mientras se envía o si no hay cuentas.
+  - Antes un error no avisaba nada y un fallo parcial mostraba "Calculado correctamente". Ahora avisa en los dos casos y, con cuentas fallidas, el modal queda abierto.
+  - Un monto que no es un número se marca y no se envía nada (antes se mandaba 0).
+- **`lib/liquidationInputs.ts`** (nuevo): `buildLiquidationPayload` arma el envío solo con los campos tocados; `editPayloadObject` se mudó acá. Tests: `src/__tests__/liquidation-inputs.test.ts`.
+
 ### Changed - 2026-12-25 (modales en el celular)
 
 - **`components/ui/dialog.tsx`**: todos los modales tienen alto máximo (`100dvh - 2rem`) y scroll, así ninguno queda fuera de la pantalla con el título y los botones inalcanzables. Nueva prop `mobileFull` en `DialogContent` (por debajo de 768px ocupa toda la pantalla; en desktop sigue centrado) y componente `DialogBody` para el contenido con scroll propio.

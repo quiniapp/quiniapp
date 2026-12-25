@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { BACKEND_ROUTES } from '../../../../routes/routes';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
-import { editPayloadObject } from '@/components/modals/GenerateLiquitationModal';
+import { editPayloadObject } from '@/lib/liquidationInputs';
 
 type BulkVars = {
   updateCurrentAccount: Map<string, editPayloadObject>;
