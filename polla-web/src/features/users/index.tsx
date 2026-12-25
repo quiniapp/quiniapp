@@ -365,7 +365,7 @@ export const UsersPage = () => {
                 </Button>
               </DialogTrigger>
               {/* Con lugar, sin recorte: la lista del buscador de pasadores sobresale del modal. */}
-              <DialogContent className="max-w-[95vw] sm:max-w-[560px] [@media(min-height:700px)]:overflow-visible">
+              <DialogContent className="max-w-[95vw] sm:max-w-[560px] sm:[@media(min-height:700px)]:overflow-visible">
                 <DialogHeader>
                   <DialogTitle>{isCashier ? 'Nuevo jugador' : 'Nuevo usuario'}</DialogTitle>
                 </DialogHeader>
