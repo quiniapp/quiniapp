@@ -19,6 +19,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useGroups } from '@/hooks/fetchs/organization/useGroups';
 import { fetchCurrentAccount } from '@/hooks/fetchs/current-account/useGetCurrentAccount';
 import { fetchCurrentAccountTotals } from '@/hooks/fetchs/current-account/useGetCurrentAccountTotals';
+import { isMobileDevice } from '@/functions/isMobileDevice';
 import { printDailyTotalsTicket, printRangeTotalsTicket } from '@/functions/printTotalsTicket';
 import {
   useGetOrgExpenses,
@@ -133,7 +134,8 @@ const PrintTotalsModal = ({
           groupName: selectedGroup?.name,
           expenses: freshExpenses.map((e) => ({ nombre: e.name, monto: e.amount })),
         });
-        toast.success('Ticket generado.');
+        // En el celular la confirmación es la hoja de compartir, que se puede cancelar.
+        if (!isMobileDevice()) toast.success('Ticket generado.');
       } else {
         const dailyTotals = await fetchCurrentAccountTotals(dateFrom, dateTo, effectiveGroupId);
         if (!dailyTotals.length) {
@@ -148,7 +150,7 @@ const PrintTotalsModal = ({
           orgName,
           groupName: selectedGroup?.name,
         });
-        toast.success('Ticket generado.');
+        if (!isMobileDevice()) toast.success('Ticket generado.');
       }
 
       onClose();

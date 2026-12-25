@@ -44,25 +44,69 @@ export async function downloadCurrentAccountDailySummaryPDF(params: {
   const margin = { left: 14, right: 14 };
   const available = doc.internal.pageSize.getWidth() - margin.left - margin.right;
   const minMoneyCol = doc.getTextWidth('-9.999.999,9') + CELL_PAD * 2 + 0.5;
-  const { dateColWidth, moneyColWidth } = buildDateColAccountWidths(available, minMoneyCol, MONEY_COL_COUNT);
+  const { dateColWidth, moneyColWidth } = buildDateColAccountWidths(
+    available,
+    minMoneyCol,
+    MONEY_COL_COUNT
+  );
 
   const columnStyles: Record<number, any> = {
     0: { cellWidth: dateColWidth, halign: 'left', overflow: 'ellipsize' },
     ...Object.fromEntries(
-      Array.from({ length: MONEY_COL_COUNT }, (_, i) => [i + 1, { cellWidth: moneyColWidth, halign: 'right', overflow: 'hidden' }])
+      Array.from({ length: MONEY_COL_COUNT }, (_, i) => [
+        i + 1,
+        { cellWidth: moneyColWidth, halign: 'right', overflow: 'hidden' },
+      ])
     ),
   };
 
   const baseStyles = buildBaseStyles(BASE_FONT, CELL_PAD);
-  const tableOpts = { margin, theme: 'grid', ...BORDER_TABLE, styles: baseStyles, headStyles: { ...BORDER_CELL, halign: 'center', fontSize: BASE_FONT, fillColor: [255, 255, 255], textColor: [0, 0, 0] }, bodyStyles: { ...BORDER_CELL, fillColor: [255, 255, 255], textColor: [0, 0, 0] }, alternateRowStyles: { fillColor: [255, 255, 255] }, columnStyles, tableWidth: available };
+  const tableOpts = {
+    margin,
+    theme: 'grid',
+    ...BORDER_TABLE,
+    styles: baseStyles,
+    headStyles: {
+      ...BORDER_CELL,
+      halign: 'center',
+      fontSize: BASE_FONT,
+      fillColor: [255, 255, 255],
+      textColor: [0, 0, 0],
+    },
+    bodyStyles: { ...BORDER_CELL, fillColor: [255, 255, 255], textColor: [0, 0, 0] },
+    alternateRowStyles: { fillColor: [255, 255, 255] },
+    columnStyles,
+    tableWidth: available,
+  };
 
-  const HEAD = [['Fecha', 'Pase', 'Aciertos', 'Reclamos', 'Subtotal', 'Deuda', 'Cobros', 'Pagos', 'Total', 'Arrastre', 'Deje']];
+  const HEAD = [
+    [
+      'Fecha',
+      'Pase',
+      'Aciertos',
+      'Reclamos',
+      'Subtotal',
+      'Deuda',
+      'Cobros',
+      'Pagos',
+      'Total',
+      'Arrastre',
+      'Deje',
+    ],
+  ];
 
   const body = params.data.map((d) => [
     dayjs(d.date).format('DD/MM/YYYY'),
-    money(d.total_pass), money(d.total_successes), money(d.total_claims), money(d.total_subtotal),
-    money(d.total_previous_balance), money(d.total_collections), money(d.total_paid),
-    money(d.total_total), money(d.total_drag), money(d.total_leave),
+    money(d.total_pass),
+    money(d.total_successes),
+    money(d.total_claims),
+    money(d.total_subtotal),
+    money(d.total_previous_balance),
+    money(d.total_collections),
+    money(d.total_paid),
+    money(d.total_total),
+    money(d.total_drag),
+    money(d.total_leave),
   ]);
 
   autoTable(doc, { head: HEAD, body, startY: headerEndY, ...tableOpts });
@@ -83,8 +127,27 @@ export async function downloadCurrentAccountDailySummaryPDF(params: {
     money(params.data.reduce((s, d) => s + d.total_leave, 0)),
   ];
 
-  autoTable(doc, { head: [['', 'Pase', 'Aciertos', 'Reclamos', 'Subtotal', 'Deuda', 'Cobros', 'Pagos', 'Total', 'Arrastre', 'Deje']], body: [totalsRow], startY: finalY + 6, ...tableOpts });
+  autoTable(doc, {
+    head: [
+      [
+        '',
+        'Pase',
+        'Aciertos',
+        'Reclamos',
+        'Subtotal',
+        'Deuda',
+        'Cobros',
+        'Pagos',
+        'Total',
+        'Arrastre',
+        'Deje',
+      ],
+    ],
+    body: [totalsRow],
+    startY: finalY + 6,
+    ...tableOpts,
+  });
 
   addFooterPageNumbers(doc);
-  openPDFPrintDialog(doc, `Resumen_Cuenta_Corriente${groupSlug}_${fromFile}_${toFile}`);
+  await openPDFPrintDialog(doc, `Resumen_Cuenta_Corriente${groupSlug}_${fromFile}_${toFile}`);
 }

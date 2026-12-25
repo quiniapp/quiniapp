@@ -16,6 +16,7 @@ import { SelectDayToSearch } from '@/components/button/SelectDayToSearch';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGroups } from '@/hooks/fetchs/organization/useGroups';
 import { fetchCurrentAccountDailySummary } from '@/hooks/fetchs/current-account/useGetCurrentAccountDailySummary';
+import { isMobileDevice } from '@/functions/isMobileDevice';
 import { downloadCurrentAccountDailySummaryPDF } from '@/functions/resumeCuentaCorrientePDF';
 import { downloadCurrentAccountGroupSummaryPDF } from '@/functions/resumeGrupoCuentaCorrientePDF';
 import { fetchCurrentAccount } from '@/hooks/fetchs/current-account/useGetCurrentAccount';
@@ -88,7 +89,8 @@ const PrintDailySummaryModal = ({
           groupName: selectedGroup?.name,
         });
       }
-      toast.success('PDF generado.');
+      // En el celular la confirmación es la hoja de compartir, que se puede cancelar.
+      if (!isMobileDevice()) toast.success('PDF generado.');
       onClose();
     } catch {
       toast.error('Error al generar el PDF.');

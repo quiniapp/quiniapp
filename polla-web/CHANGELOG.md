@@ -4,6 +4,10 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-25 (partes en PDF en el celular)
+
+- **`functions/current-account/pdf-shared.ts`** (`openPDFPrintDialog`): en el celular, el parte diario (de pasadores y de grupos), los resúmenes, Cobros y Pagos, Subtotales y el ticket de liquidación de grupo ya no imprimen desde un iframe oculto (no era confiable): abren la hoja de compartir con el PDF, o lo descargan si el navegador no deja. En la computadora sigue el diálogo de impresión. Ahora devuelve una promesa y el botón queda deshabilitado hasta la entrega. Tests: `__tests__/current-account/pdf-delivery.test.ts`.
+
 ### Changed - 2026-12-25 (cuentas corrientes y modales en el celular)
 
 Cambios por debajo de 768px; en desktop las posiciones y anchos no cambian.

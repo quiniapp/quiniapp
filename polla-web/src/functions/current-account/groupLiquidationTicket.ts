@@ -55,7 +55,7 @@ async function printTicketPages(pages: string[][], title: string) {
     }
   });
 
-  openPDFPrintDialog(doc, title);
+  await openPDFPrintDialog(doc, title);
 }
 
 /** Un solo ticket. */

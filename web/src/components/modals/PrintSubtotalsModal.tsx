@@ -19,6 +19,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useGroups } from '@/hooks/fetchs/organization/useGroups';
 import { fetchCurrentAccount } from '@/hooks/fetchs/current-account/useGetCurrentAccount';
 import { fetchCurrentAccountDailySummary } from '@/hooks/fetchs/current-account/useGetCurrentAccountDailySummary';
+import { isMobileDevice } from '@/functions/isMobileDevice';
 import { printSubtotalsDayTicket, printSubtotalsRangeTicket } from '@/functions/printTotalsTicket';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
 import { BACKEND_ROUTES } from '../../../routes/routes';
@@ -147,7 +148,8 @@ const PrintSubtotalsModal = ({
         });
       }
 
-      toast.success('Ticket generado.');
+      // En el celular la confirmación es la hoja de compartir, que se puede cancelar.
+      if (!isMobileDevice()) toast.success('Ticket generado.');
       onClose();
     } catch {
       toast.error('Error al generar el ticket.');

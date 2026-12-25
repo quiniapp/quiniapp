@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import type { ICurrentAccountEntityFront } from '@helper/types/current_account.type';
 import type { IOrganizationEntityFront } from '@helper/types/organization.type';
+import { isMobileDevice } from '@/functions/isMobileDevice';
 import { buildUserSlipPDF } from '@/functions/printLiquidationCashier';
 import { downloadFiles, shareFiles } from '@/functions/shareFiles';
 import {
@@ -11,8 +12,6 @@ import {
   zipFiles,
 } from '@/lib/liquidationZip';
 import { fetchCurrentAccountData, fetchWinningBetsForAccount } from './shared';
-
-const isMobileDevice = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
 /**
  * Las cuentas para elegir en "Exportar liquidación" (todas: las que no tienen

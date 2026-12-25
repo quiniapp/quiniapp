@@ -34,7 +34,7 @@ function centerLine(text: string): string {
 
 const DIVIDER = '- '.repeat(CHARS / 2);
 
-const fileSlug = (s?: string) => s ? `_${s.trim().replace(/\s+/g, '_')}` : '';
+const fileSlug = (s?: string) => (s ? `_${s.trim().replace(/\s+/g, '_')}` : '');
 
 export async function printDailyTotalsTicket(params: {
   data: ICurrentAccountEntityFront[];
@@ -69,7 +69,9 @@ export async function printDailyTotalsTicket(params: {
 
   if (mePago.length > 0) {
     for (const acc of mePago) {
-      lines.push(padLine(`${String(acc.user_number).padEnd(NUM_COL)} Pago`, money(acc.collections ?? 0)));
+      lines.push(
+        padLine(`${String(acc.user_number).padEnd(NUM_COL)} Pago`, money(acc.collections ?? 0))
+      );
     }
     lines.push(padLine('Subtotal Entradas:', money(totalCollections)));
     lines.push(DIVIDER);
@@ -115,7 +117,7 @@ export async function printDailyTotalsTicket(params: {
     y += LINE_H;
   }
 
-  openPDFPrintDialog(doc, `Exportar_Cobros_y_Pagos${fileSlug(groupName)}_${dateFile}`);
+  await openPDFPrintDialog(doc, `Exportar_Cobros_y_Pagos${fileSlug(groupName)}_${dateFile}`);
 }
 
 export async function printRangeTotalsTicket(params: {
@@ -181,7 +183,9 @@ export async function printRangeTotalsTicket(params: {
     format: [PAPER_W, docHeight],
   });
 
-  doc.setProperties({ title: `Exportar_Cobros_y_Pagos${fileSlug(groupName)}_${fromFile}_${toFile}` });
+  doc.setProperties({
+    title: `Exportar_Cobros_y_Pagos${fileSlug(groupName)}_${fromFile}_${toFile}`,
+  });
   doc.setFont('courier', 'normal');
   doc.setFontSize(FONT_SIZE);
 
@@ -191,7 +195,10 @@ export async function printRangeTotalsTicket(params: {
     y += LINE_H;
   }
 
-  openPDFPrintDialog(doc, `Exportar_Cobros_y_Pagos${fileSlug(groupName)}_${fromFile}_${toFile}`);
+  await openPDFPrintDialog(
+    doc,
+    `Exportar_Cobros_y_Pagos${fileSlug(groupName)}_${fromFile}_${toFile}`
+  );
 }
 
 export async function printSubtotalsDayTicket(params: {
@@ -263,7 +270,7 @@ export async function printSubtotalsDayTicket(params: {
     y += LINE_H;
   }
 
-  openPDFPrintDialog(doc, `Exportar_Subtotales${fileSlug(groupName)}_${dateFile}`);
+  await openPDFPrintDialog(doc, `Exportar_Subtotales${fileSlug(groupName)}_${dateFile}`);
 }
 
 export async function printSubtotalsRangeTicket(params: {
@@ -323,5 +330,5 @@ export async function printSubtotalsRangeTicket(params: {
     y += LINE_H;
   }
 
-  openPDFPrintDialog(doc, `Exportar_Subtotales${fileSlug(groupName)}_${fromFile}_${toFile}`);
+  await openPDFPrintDialog(doc, `Exportar_Subtotales${fileSlug(groupName)}_${fromFile}_${toFile}`);
 }
