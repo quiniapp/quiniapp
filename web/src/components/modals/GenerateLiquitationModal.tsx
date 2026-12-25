@@ -187,7 +187,7 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
         </FlexCol>
       }
     >
-      <FlexCol className="items-center gap-1 sm:gap-3">
+      <FlexCol className="max-md:items-center gap-1 sm:gap-3">
         <Flex className="flex-col gap-1 sm:gap-2">
           <Flex
             className="gap-1 sm:gap-3 cursor-pointer"
@@ -248,7 +248,7 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
             </ul>
           )
         ) : (
-          <div className="overflow-x-auto w-full">
+          <div className="overflow-x-auto w-full md:px-3">
             <Table className="overflow-hidden rounded-sm min-w-[800px]">
               <TableHeader className="border overflow-hidden rounded-sm">
                 <TableRow>
