@@ -32,6 +32,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cashierCardFields } from '@/lib/editionAccount';
 import { groupLabel } from '@/lib/pollaGroups';
 import { fmtMoney } from '../format';
 import { EditionReportDialog, EditionReportKind } from './EditionReportDialog';
@@ -60,14 +61,6 @@ const MONEY_COLUMNS = [
 ] as const;
 
 type MoneyKey = (typeof MONEY_COLUMNS)[number][0];
-
-/** La línea de la tarjeta del celular (el Debe va arriba, junto al nombre). */
-const CARD_FIELDS = [
-  ['pass', 'Pase'],
-  ['subtotal', 'Subtotal'],
-  ['collections', 'Cobros'],
-  ['paid', 'Pagos'],
-] as const;
 
 /** Liquidado y el aviso de que cambió desde la última liquidación. */
 const RowStatus = ({ row }: { row: IPollaEditionAccountRow }) => (
@@ -246,9 +239,9 @@ export const EditionAccountDetail = ({
                       </span>
                     </span>
                     <span className="text-xs text-muted-foreground tabular-nums">
-                      {CARD_FIELDS.map(([key, label]) => `${label} $${fmtMoney(row[key])}`).join(
-                        ' · '
-                      )}
+                      {cashierCardFields(row)
+                        .map(([key, label]) => `${label} $${fmtMoney(row[key])}`)
+                        .join(' · ')}
                     </span>
                     {/* Sin estado no se monta: dejaría un hueco al pie. */}
                     {(row.liquidation || row.differs) && <RowStatus row={row} />}
