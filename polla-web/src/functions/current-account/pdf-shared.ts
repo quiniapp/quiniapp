@@ -112,8 +112,10 @@ export function buildColumnStyles(params: {
 async function sharePDF(blob: Blob, filename: string) {
   const name = /\.pdf$/i.test(filename) ? filename : `${filename}.pdf`;
   const files = [new File([blob], name, { type: 'application/pdf' })];
+  const result = await shareFiles(files);
   // 'blocked': Safari pide un toque nuevo si armar el PDF tardó.
-  if ((await shareFiles(files)) === 'blocked') downloadFiles(files);
+  if (result === 'blocked') downloadFiles(files);
+  return result !== 'cancelled';
 }
 
 /**
@@ -121,8 +123,10 @@ async function sharePDF(blob: Blob, filename: string) {
  * terminar. En la computadora abre el diálogo de impresión y resuelve sin esperar
  * a que se cierre; cambia `document.title` mientras tanto para que el navegador
  * lo use como nombre sugerido al guardar como PDF.
+ *
+ * `false` solo si se canceló el compartir: no hay que avisar éxito ni cerrar nada.
  */
-export async function openPDFPrintDialog(doc: jsPDF, filename: string) {
+export async function openPDFPrintDialog(doc: jsPDF, filename: string): Promise<boolean> {
   const blob = doc.output('blob');
   if (isMobileDevice()) return sharePDF(blob, filename);
   const url = URL.createObjectURL(blob);
@@ -143,6 +147,7 @@ export async function openPDFPrintDialog(doc: jsPDF, filename: string) {
     iframe.contentWindow?.addEventListener('afterprint', cleanup);
     iframe.contentWindow?.print();
   };
+  return true;
 }
 
 /**

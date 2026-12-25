@@ -135,7 +135,7 @@ export async function downloadGroupDailyReportPDF(params: {
   notes(doc, y + 8, width, warnings);
 
   addFooterPageNumbers(doc);
-  await openPDFPrintDialog(doc, params.fileName);
+  return openPDFPrintDialog(doc, params.fileName);
 }
 
 /** Parte diario de grupos de un rango: una fila por edición y el resumen por grupo. */
@@ -201,5 +201,5 @@ export async function downloadGroupRangeReportPDF(params: {
   groupsTable(doc, autoTable, width, y + 4, params.groups, params.totals);
 
   addFooterPageNumbers(doc);
-  await openPDFPrintDialog(doc, params.fileName);
+  return openPDFPrintDialog(doc, params.fileName);
 }

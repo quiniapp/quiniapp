@@ -6,8 +6,8 @@ All notable changes to the Web workspace are documented in this file.
 
 ### Fixed - 2026-12-25 (partes en PDF en el celular)
 
-- **`functions/pdf-shared.ts`** (`openPDFPrintDialog`): en el celular, Diario, Cobros y Pagos, Subtotales y Resumen ya no imprimen desde un iframe oculto (no era confiable): abren la hoja de compartir con el PDF, o lo descargan si el navegador no deja. En la computadora sigue el diálogo de impresión. Ahora devuelve una promesa y el botón queda deshabilitado hasta la entrega.
-- **`PrintTotalsModal`, `PrintDailySummaryModal`, `PrintSubtotalsModal`**: en el celular no muestran el aviso de PDF o ticket generado (la hoja de compartir se puede cancelar).
+- **`functions/pdf-shared.ts`** (`openPDFPrintDialog`): en el celular, Diario, Cobros y Pagos, Subtotales y Resumen ya no imprimen desde un iframe oculto (no era confiable): abren la hoja de compartir con el PDF, o lo descargan si el navegador no deja. En la computadora sigue el diálogo de impresión. Ahora devuelve `Promise<boolean>` (`false` solo si se cancela el compartir) y el botón queda deshabilitado hasta la entrega.
+- **`PrintTotalsModal`, `PrintDailySummaryModal`, `PrintSubtotalsModal`**: si se cancela la hoja de compartir no muestran el aviso de éxito y el modal queda abierto con lo cargado.
 - **`functions/isMobileDevice.ts`** (nuevo): sale de `handlers/exportLiquidacion.ts`. Tests: `src/__tests__/pdf-delivery.test.ts`.
 
 ### Changed - 2026-12-25 (cuenta corriente en el celular)

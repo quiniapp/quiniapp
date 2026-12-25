@@ -150,5 +150,5 @@ export async function downloadCurrentAccountGroupSummaryPDF(params: {
   });
 
   addFooterPageNumbers(doc);
-  await openPDFPrintDialog(doc, `Resumen_Cuenta_Corriente_${groupSlug}_${dateFile}`);
+  return openPDFPrintDialog(doc, `Resumen_Cuenta_Corriente_${groupSlug}_${dateFile}`);
 }

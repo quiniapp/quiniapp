@@ -16,7 +16,6 @@ import { SelectDayToSearch } from '@/components/button/SelectDayToSearch';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGroups } from '@/hooks/fetchs/organization/useGroups';
 import { fetchCurrentAccountDailySummary } from '@/hooks/fetchs/current-account/useGetCurrentAccountDailySummary';
-import { isMobileDevice } from '@/functions/isMobileDevice';
 import { downloadCurrentAccountDailySummaryPDF } from '@/functions/resumeCuentaCorrientePDF';
 import { downloadCurrentAccountGroupSummaryPDF } from '@/functions/resumeGrupoCuentaCorrientePDF';
 import { fetchCurrentAccount } from '@/hooks/fetchs/current-account/useGetCurrentAccount';
@@ -73,7 +72,12 @@ const PrintDailySummaryModal = ({
           toast.error('Sin datos para esa fecha.');
           return;
         }
-        await downloadCurrentAccountGroupSummaryPDF({ date, data, groupName: selectedGroup.name });
+        const delivered = await downloadCurrentAccountGroupSummaryPDF({
+          date,
+          data,
+          groupName: selectedGroup.name,
+        });
+        if (!delivered) return;
       } else {
         const from = mode === 'day' ? date : dateFrom;
         const to = mode === 'day' ? date : dateTo;
@@ -82,15 +86,15 @@ const PrintDailySummaryModal = ({
           toast.error('Sin datos para ese período.');
           return;
         }
-        await downloadCurrentAccountDailySummaryPDF({
+        const delivered = await downloadCurrentAccountDailySummaryPDF({
           date_from: from,
           date_to: to,
           data,
           groupName: selectedGroup?.name,
         });
+        if (!delivered) return;
       }
-      // En el celular la confirmación es la hoja de compartir, que se puede cancelar.
-      if (!isMobileDevice()) toast.success('PDF generado.');
+      toast.success('PDF generado.');
       onClose();
     } catch {
       toast.error('Error al generar el PDF.');

@@ -22,7 +22,7 @@ describe('openPDFPrintDialog en el celular', () => {
   });
 
   it('comparte el PDF como archivo', async () => {
-    await openPDFPrintDialog(doc, 'Resumen_01-12-2026');
+    await expect(openPDFPrintDialog(doc, 'Resumen_01-12-2026')).resolves.toBe(true);
 
     expect(shareFiles).toHaveBeenCalledTimes(1);
     expect(sharedFile()).toBeInstanceOf(File);
@@ -40,15 +40,23 @@ describe('openPDFPrintDialog en el celular', () => {
   it('descarga el mismo archivo si el navegador bloquea el compartir', async () => {
     vi.mocked(shareFiles).mockResolvedValue('blocked');
 
-    await openPDFPrintDialog(doc, 'Resumen');
+    await expect(openPDFPrintDialog(doc, 'Resumen')).resolves.toBe(true);
 
     expect(downloadFiles).toHaveBeenCalledWith([sharedFile()]);
   });
 
-  it.each(['cancelled', 'downloaded'] as const)('no descarga si el resultado es %s', async (r) => {
-    vi.mocked(shareFiles).mockResolvedValue(r);
+  it('da por entregado el PDF que shareFiles ya descargó, sin repetir la descarga', async () => {
+    vi.mocked(shareFiles).mockResolvedValue('downloaded');
 
-    await openPDFPrintDialog(doc, 'Resumen');
+    await expect(openPDFPrintDialog(doc, 'Resumen')).resolves.toBe(true);
+
+    expect(downloadFiles).not.toHaveBeenCalled();
+  });
+
+  it('devuelve false y no descarga nada si se cancela', async () => {
+    vi.mocked(shareFiles).mockResolvedValue('cancelled');
+
+    await expect(openPDFPrintDialog(doc, 'Resumen')).resolves.toBe(false);
 
     expect(downloadFiles).not.toHaveBeenCalled();
   });
@@ -68,7 +76,7 @@ describe('openPDFPrintDialog en la computadora', () => {
     vi.stubGlobal('document', { createElement: () => iframe, body: { appendChild } });
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:pdf');
 
-    await openPDFPrintDialog(doc, 'Resumen');
+    await expect(openPDFPrintDialog(doc, 'Resumen')).resolves.toBe(true);
 
     expect(appendChild).toHaveBeenCalledWith(iframe);
     expect(shareFiles).not.toHaveBeenCalled();

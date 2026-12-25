@@ -152,5 +152,5 @@ export async function downloadCurrentAccountTablePDF(params: {
   autoTable(doc, { head: HEAD_FOOTER, body: [totalsRow], startY: finalY + 6, ...tableOpts });
 
   addFooterPageNumbers(doc);
-  await openPDFPrintDialog(doc, fileName);
+  return openPDFPrintDialog(doc, fileName);
 }

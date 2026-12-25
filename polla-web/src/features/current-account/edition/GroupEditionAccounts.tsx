@@ -1466,7 +1466,7 @@ const GroupRangeReportDialog = ({
       const titles = new Map(
         editions.map((edition) => [edition.polla_edition_id, pollaEditionTitle(edition, catalogs)])
       );
-      await downloadGroupRangeReportPDF({
+      const delivered = await downloadGroupRangeReportPDF({
         from,
         to,
         editions: editionRows.map((row) => ({
@@ -1478,7 +1478,7 @@ const GroupRangeReportDialog = ({
         title: pollaDailyReportTitle({ groups: true }),
         fileName: pollaDailyReportName({ date: from, to, groups: true }),
       });
-      onClose();
+      if (delivered) onClose();
     } catch (error) {
       console.error(error);
       toast.error('No se pudo generar el parte diario');

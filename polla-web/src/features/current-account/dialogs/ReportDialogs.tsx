@@ -107,6 +107,8 @@ export const ReportDialog = ({
     try {
       setPrinting(true);
       const orgName = kind === 'summary' ? '' : await fetchOrganizationName(organizationId);
+      // `false` si se canceló el compartir: el diálogo queda abierto.
+      let delivered: boolean;
 
       if (mode === 'day') {
         const rows = await fetchAccountsOfDay({ ...base, date });
@@ -116,7 +118,7 @@ export const ReportDialog = ({
         }
 
         if (kind === 'summary') {
-          await downloadDailyAccountsPDF({
+          delivered = await downloadDailyAccountsPDF({
             date,
             rows: rows.map(periodView),
             title: 'Resumen Cuenta Corriente',
@@ -129,7 +131,7 @@ export const ReportDialog = ({
           }));
           // Cobros y pagos es la caja del día; subtotales, lo acumulado del período.
           if (kind === 'collections') {
-            await printDailyTotalsTicket({
+            delivered = await printDailyTotalsTicket({
               data: rows,
               date,
               orgName,
@@ -137,7 +139,7 @@ export const ReportDialog = ({
               expenses,
             });
           } else {
-            await printSubtotalsDayTicket({
+            delivered = await printSubtotalsDayTicket({
               data: rows.map(periodView),
               date,
               orgName,
@@ -155,9 +157,9 @@ export const ReportDialog = ({
         }
 
         if (kind === 'summary') {
-          await downloadDailySummaryPDF({ from, to, totals, groupName });
+          delivered = await downloadDailySummaryPDF({ from, to, totals, groupName });
         } else if (kind === 'collections') {
-          await printRangeTotalsTicket({
+          delivered = await printRangeTotalsTicket({
             dailyTotals: totals,
             date_from: from,
             date_to: to,
@@ -166,7 +168,7 @@ export const ReportDialog = ({
             groupName,
           });
         } else {
-          await printSubtotalsRangeTicket({
+          delivered = await printSubtotalsRangeTicket({
             dailySummary: totals,
             date_from: from,
             date_to: to,
@@ -177,7 +179,7 @@ export const ReportDialog = ({
         }
       }
 
-      onClose();
+      if (delivered) onClose();
     } catch {
       toast.error('No se pudo generar el reporte');
     } finally {

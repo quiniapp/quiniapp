@@ -117,7 +117,7 @@ export async function printDailyTotalsTicket(params: {
     y += LINE_H;
   }
 
-  await openPDFPrintDialog(doc, `Exportar_Cobros_y_Pagos${fileSlug(groupName)}_${dateFile}`);
+  return openPDFPrintDialog(doc, `Exportar_Cobros_y_Pagos${fileSlug(groupName)}_${dateFile}`);
 }
 
 export async function printRangeTotalsTicket(params: {
@@ -195,7 +195,7 @@ export async function printRangeTotalsTicket(params: {
     y += LINE_H;
   }
 
-  await openPDFPrintDialog(
+  return openPDFPrintDialog(
     doc,
     `Exportar_Cobros_y_Pagos${fileSlug(groupName)}_${fromFile}_${toFile}`
   );
@@ -270,7 +270,7 @@ export async function printSubtotalsDayTicket(params: {
     y += LINE_H;
   }
 
-  await openPDFPrintDialog(doc, `Exportar_Subtotales${fileSlug(groupName)}_${dateFile}`);
+  return openPDFPrintDialog(doc, `Exportar_Subtotales${fileSlug(groupName)}_${dateFile}`);
 }
 
 export async function printSubtotalsRangeTicket(params: {
@@ -330,5 +330,5 @@ export async function printSubtotalsRangeTicket(params: {
     y += LINE_H;
   }
 
-  await openPDFPrintDialog(doc, `Exportar_Subtotales${fileSlug(groupName)}_${fromFile}_${toFile}`);
+  return openPDFPrintDialog(doc, `Exportar_Subtotales${fileSlug(groupName)}_${fromFile}_${toFile}`);
 }

@@ -243,7 +243,7 @@ export const EditionReportDialog = ({
     const date = edition.end_date;
 
     if (kind === 'daily' || kind === 'summary') {
-      await downloadDailyAccountsPDF({
+      return downloadDailyAccountsPDF({
         date,
         rows: views,
         title: kind === 'summary' ? 'Resumen Cuenta Corriente' : pollaDailyReportTitle({ special }),
@@ -260,7 +260,6 @@ export const EditionReportDialog = ({
               })
             : undefined,
       });
-      return true;
     }
 
     const orgName = await fetchOrganizationName(organizationId);
@@ -273,28 +272,26 @@ export const EditionReportDialog = ({
     ).map((e) => ({ nombre: e.name, monto: Number(e.amount) }));
 
     if (kind === 'collections') {
-      await printDailyTotalsTicket({
+      return printDailyTotalsTicket({
         data: views,
         date,
         orgName,
         groupName,
         expenses,
-        periodText: title,
-        fileTag,
-      });
-    } else {
-      await printSubtotalsDayTicket({
-        data: views,
-        date,
-        orgName,
-        groupName,
-        expenses,
-        percentage: Number(percentage) || 0,
         periodText: title,
         fileTag,
       });
     }
-    return true;
+    return printSubtotalsDayTicket({
+      data: views,
+      date,
+      orgName,
+      groupName,
+      expenses,
+      percentage: Number(percentage) || 0,
+      periodText: title,
+      fileTag,
+    });
   };
 
   const printMany = async () => {
@@ -326,7 +323,7 @@ export const EditionReportDialog = ({
     }
 
     if (kind === 'daily' || kind === 'summary') {
-      await downloadDailySummaryPDF({
+      return downloadDailySummaryPDF({
         from,
         to,
         totals,
@@ -340,11 +337,10 @@ export const EditionReportDialog = ({
           }),
         }),
       });
-      return true;
     }
     const orgName = await fetchOrganizationName(organizationId);
     if (kind === 'collections') {
-      await printRangeTotalsTicket({
+      return printRangeTotalsTicket({
         dailyTotals: totals,
         date_from: from,
         date_to: to,
@@ -352,17 +348,15 @@ export const EditionReportDialog = ({
         orgName,
         groupName,
       });
-    } else {
-      await printSubtotalsRangeTicket({
-        dailySummary: totals,
-        date_from: from,
-        date_to: to,
-        orgName,
-        groupName,
-        percentage: Number(percentage) || 0,
-      });
     }
-    return true;
+    return printSubtotalsRangeTicket({
+      dailySummary: totals,
+      date_from: from,
+      date_to: to,
+      orgName,
+      groupName,
+      percentage: Number(percentage) || 0,
+    });
   };
 
   const handlePrint = async () => {

@@ -19,7 +19,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useGroups } from '@/hooks/fetchs/organization/useGroups';
 import { fetchCurrentAccount } from '@/hooks/fetchs/current-account/useGetCurrentAccount';
 import { fetchCurrentAccountDailySummary } from '@/hooks/fetchs/current-account/useGetCurrentAccountDailySummary';
-import { isMobileDevice } from '@/functions/isMobileDevice';
 import { printSubtotalsDayTicket, printSubtotalsRangeTicket } from '@/functions/printTotalsTicket';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
 import { BACKEND_ROUTES } from '../../../routes/routes';
@@ -121,13 +120,14 @@ const PrintSubtotalsModal = ({
           toast.error('Sin datos para esa fecha.');
           return;
         }
-        await printSubtotalsDayTicket({
+        const delivered = await printSubtotalsDayTicket({
           data,
           date,
           orgName,
           groupName: selectedGroup?.name,
           expenses: freshExpenses.map((e) => ({ nombre: e.name, monto: e.amount })),
         });
+        if (!delivered) return;
       } else {
         const dailySummary = await fetchCurrentAccountDailySummary(
           dateFrom,
@@ -138,7 +138,7 @@ const PrintSubtotalsModal = ({
           toast.error('Sin datos para ese rango.');
           return;
         }
-        await printSubtotalsRangeTicket({
+        const delivered = await printSubtotalsRangeTicket({
           dailySummary,
           date_from: dateFrom,
           date_to: dateTo,
@@ -146,10 +146,10 @@ const PrintSubtotalsModal = ({
           groupName: selectedGroup?.name,
           percentage,
         });
+        if (!delivered) return;
       }
 
-      // En el celular la confirmación es la hoja de compartir, que se puede cancelar.
-      if (!isMobileDevice()) toast.success('Ticket generado.');
+      toast.success('Ticket generado.');
       onClose();
     } catch {
       toast.error('Error al generar el ticket.');
