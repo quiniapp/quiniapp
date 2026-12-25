@@ -4,6 +4,17 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Added - 2026-12-25 (liquidaciones en imagen y avance del exporte)
+
+- **`features/current-account/dialogs/ExportLiquidationsDialog.tsx`**: selector `Formato: PDF | Imagen` (PDF por defecto). El botón dice `Exportar 3 imágenes` / `Exportar 3 PDFs` y, mientras exporta, `Preparando 3 de 23…` (cuenta pasadores; se anuncia a lectores de pantalla) con el botón y el selector deshabilitados. En ventanas de poca altura (teléfono apaisado) scrollea el diálogo entero; antes quedaban cosas recortadas.
+- **`lib/liquidationImageLines.ts`** y **`functions/liquidationImage.ts`** (nuevos): la liquidación de un pasador como PNG, con las mismas filas y montos que el PDF. De a 20 aciertos por imagen (`… (2).png`), cada una con número y nombre. El dibujo es copia del de la Polla. Tests: `src/__tests__/liquidation-image.test.ts`, `export-liquidacion.test.ts`.
+- **`lib/liquidationZip.ts`**: los PNG van al ZIP sin recomprimir.
+
+### Changed - 2026-12-25 (aviso al exportar liquidaciones)
+
+- **`features/current-account/handlers/exportLiquidacion.ts`**: un solo aviso, `ZIP compartido` o `ZIP descargado: buscalo en Descargas` (antes `Liquidaciones exportadas.`). Cede el hilo entre pasadores para que se vea el avance.
+- **`lib/liquidationSlip.ts`**: las filas de montos y de aciertos de la hoja salen de acá, para el PDF y la imagen. El PDF no cambia.
+
 ### Fixed - 2026-12-25 (partes en PDF en el celular)
 
 - **`functions/pdf-shared.ts`** (`openPDFPrintDialog`): en el celular, Diario, Cobros y Pagos, Subtotales y Resumen ya no imprimen desde un iframe oculto (no era confiable): abren la hoja de compartir con el PDF, o lo descargan si el navegador no deja. En la computadora sigue el diálogo de impresión. Ahora devuelve `Promise<boolean>` (`false` solo si se cancela el compartir) y el botón queda deshabilitado hasta la entrega.

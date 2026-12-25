@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import {
   Select,
   SelectContent,
@@ -22,7 +23,13 @@ import {
 } from '@/components/ui/select';
 import { money } from '@/functions/pdf-shared';
 import { NO_GROUP, filterByGroup, pickedVisible } from '@/lib/cashierPick';
-import { hasAccountMovement } from '@/lib/liquidationSlip';
+import { exportButtonLabel, hasAccountMovement } from '@/lib/liquidationSlip';
+import type { LiquidationFormat } from '@/lib/liquidationZip';
+
+const FORMATS: { value: LiquidationFormat; label: string }[] = [
+  { value: 'pdf', label: 'PDF' },
+  { value: 'image', label: 'Imagen' },
+];
 
 const idOf = (account: ICurrentAccountEntityFront) => account.current_account_id;
 
@@ -37,19 +44,22 @@ const ExportLiquidationsDialog = ({
   accounts,
   groups,
   exporting,
+  progress,
   onExport,
   onClose,
 }: {
   accounts: ICurrentAccountEntityFront[];
   groups: IOrganizationEntityFront[];
   exporting: boolean;
-  onExport: (selected: ICurrentAccountEntityFront[]) => void;
+  progress: { done: number; total: number } | null;
+  onExport: (selected: ICurrentAccountEntityFront[], format: LiquidationFormat) => void;
   onClose: () => void;
 }) => {
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(accounts.filter(hasAccountMovement).map(idOf))
   );
   const [groupFilter, setGroupFilter] = useState('');
+  const [format, setFormat] = useState<LiquidationFormat>('pdf');
 
   // Un group_id que no es un grupo de la lista (la organización) es "Sin grupo", como en el ZIP.
   const groupIdOf = useMemo(() => {
@@ -89,21 +99,48 @@ const ExportLiquidationsDialog = ({
 
   return (
     <Dialog open onOpenChange={(next) => !next && !exporting && onClose()}>
+      {/* En ventanas bajas (teléfono apaisado) scrollea el diálogo entero: la lista sola no entra. */}
       <DialogContent
         mobileFull
-        className="flex max-h-[90vh] max-w-[95vw] flex-col sm:max-w-[520px]"
+        className="flex max-h-[90vh] max-w-[95vw] flex-col sm:max-w-[520px] md:[@media(max-height:600px)]:overflow-y-auto"
       >
         <DialogHeader className="max-md:pr-8">
           <DialogTitle>Exportar liquidación</DialogTitle>
           <DialogDescription>
-            Se descarga un ZIP con un PDF por pasador, en carpetas por grupo.
+            Se descarga un ZIP con{' '}
+            {format === 'image' ? 'las imágenes de cada pasador' : 'un PDF por pasador'}, en
+            carpetas por grupo.
             {withoutMovement > 0 &&
               ` ${withoutMovement === 1 ? 'El que no tuvo' : `Los ${withoutMovement} que no tuvieron`} movimiento ${withoutMovement === 1 ? 'viene' : 'vienen'} sin tildar.`}
           </DialogDescription>
         </DialogHeader>
 
         {/* En celular scrollea todo el cuerpo; en desktop, solo la lista. */}
-        <DialogBody className="-m-1 flex flex-col gap-4 p-1 md:overflow-hidden">
+        <DialogBody className="-m-1 flex flex-col gap-4 p-1 md:overflow-hidden md:[@media(max-height:600px)]:flex-none md:[@media(max-height:600px)]:overflow-visible">
+          <div className="flex shrink-0 items-center gap-4">
+            <span id="export-format" className="text-sm font-medium">
+              Formato:
+            </span>
+            <RadioGroup
+              aria-labelledby="export-format"
+              value={format}
+              onValueChange={(value) => setFormat(value as LiquidationFormat)}
+              disabled={exporting}
+              className="flex gap-4"
+            >
+              {FORMATS.map((option) => (
+                <div key={option.value} className="flex items-center gap-2">
+                  <RadioGroupItem value={option.value} id={`format-${option.value}`} />
+                  <Label
+                    htmlFor={`format-${option.value}`}
+                    className="cursor-pointer font-normal max-md:flex max-md:min-h-11 max-md:min-w-11 max-md:items-center"
+                  >
+                    {option.label}
+                  </Label>
+                </div>
+              ))}
+            </RadioGroup>
+          </div>
           {groups.length > 0 && (
             <Select
               value={groupFilter || 'all'}
@@ -145,7 +182,10 @@ const ExportLiquidationsDialog = ({
             </p>
           )}
 
-          <ul className="-mx-1 px-1 md:min-h-0 md:flex-1 md:overflow-y-auto" aria-label="Pasadores">
+          <ul
+            className="-mx-1 px-1 md:min-h-0 md:flex-1 md:overflow-y-auto md:[@media(max-height:600px)]:flex-none md:[@media(max-height:600px)]:overflow-visible"
+            aria-label="Pasadores"
+          >
             {visible.map((account) => {
               const id = idOf(account);
               const moved = hasAccountMovement(account);
@@ -190,13 +230,14 @@ const ExportLiquidationsDialog = ({
           <Button
             type="button"
             className="max-md:min-h-11"
-            onClick={() => onExport(chosen)}
+            onClick={() => onExport(chosen, format)}
             disabled={chosen.length === 0 || exporting}
           >
-            {exporting
-              ? 'Exportando…'
-              : `Exportar ${chosen.length} ${chosen.length === 1 ? 'PDF' : 'PDFs'}`}
+            {exportButtonLabel(format, chosen.length, progress)}
           </Button>
+          <span role="status" aria-live="polite" className="sr-only">
+            {progress ? exportButtonLabel(format, chosen.length, progress) : ''}
+          </span>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -22,6 +22,7 @@ import { PageWrapper } from '@/components/wrapper/PageWrapper';
 import { useGroups } from '@/hooks/fetchs/organization/useGroups';
 import type { ICurrentAccountEntityFront } from '@helper/types/current_account.type';
 import MoreActions from '@/components/more-actions';
+import type { LiquidationFormat } from '@/lib/liquidationZip';
 import { useIsMobile } from '@/hooks/use-mobile';
 
 const CurrentAccountContent = () => {
@@ -40,6 +41,10 @@ const CurrentAccountContent = () => {
   const [printing, setPrinting] = useState(false);
   // Cuentas del modal de "Exportar liquidación" (abierto si no es null).
   const [exportAccounts, setExportAccounts] = useState<ICurrentAccountEntityFront[] | null>(null);
+  // Pasadores ya armados de la exportación en curso.
+  const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(
+    null
+  );
   const group_id = useCurrentAccountGroupId();
   // La URL siempre lleva la fecha (la última liquidación o hoy); null mientras se resuelve.
   // El pasador no la espera: su tabla pide la última cuenta liquidada sin fecha.
@@ -67,9 +72,17 @@ const CurrentAccountContent = () => {
     setPrinting(false);
     if (accounts) setExportAccounts(accounts);
   };
-  const handleExportPicked = async (selected: ICurrentAccountEntityFront[]) => {
+  const handleExportPicked = async (
+    selected: ICurrentAccountEntityFront[],
+    format: LiquidationFormat
+  ) => {
     setPrinting(true);
-    const done = await exportLiquidacion(queryClient, selected, date, groups ?? []);
+    setExportProgress({ done: 0, total: selected.length });
+    const done = await exportLiquidacion(queryClient, selected, date, groups ?? [], {
+      format,
+      onProgress: (ready, total) => setExportProgress({ done: ready, total }),
+    });
+    setExportProgress(null);
     setPrinting(false);
     if (done) setExportAccounts(null);
   };
@@ -199,6 +212,7 @@ const CurrentAccountContent = () => {
             accounts={exportAccounts}
             groups={groups ?? []}
             exporting={printing}
+            progress={exportProgress}
             onExport={handleExportPicked}
             onClose={() => setExportAccounts(null)}
           />
