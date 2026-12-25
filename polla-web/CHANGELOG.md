@@ -4,6 +4,13 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-25 (progreso y resultado al exportar liquidaciones)
+
+- **Exportar liquidación** (pasadores por edición y por días) y **Exportar liquidaciones** (grupos): el botón muestra `Preparando 3 de 23…` mientras arma los archivos (con uno solo queda `Exportando…`) y lo anuncia a los lectores de pantalla. Al terminar avisa `Liquidaciones compartidas` o `ZIP descargado: buscalo en Descargas`.
+- Cancelar la hoja de compartir del ZIP ya no cierra el diálogo: queda con lo elegido y el botón `Compartir`, como ya pasaba con las imágenes.
+- **`functions/printPdf.ts`** (`shareFile`, `sharePdf`): devuelven `'shared' | 'downloaded' | 'cancelled'`; `text` es opcional. Las liquidaciones se comparten sin texto (en iOS WhatsApp descartaba el archivo).
+- **`functions/current-account/liquidationDelivery.ts`** (`deliverLiquidation`): `'done'` pasa a `'shared'` o `'downloaded'`. `prepareLiquidationSlips` y `prepareGroupLiquidations` suman `onProgress`, y `useLiquidationDelivery` suma `progress`. Tests: `__tests__/current-account/liquidation-delivery.test.ts`.
+
 ### Fixed - 2026-12-25 (partes en PDF en el celular)
 
 - **`functions/current-account/pdf-shared.ts`** (`openPDFPrintDialog`): en el celular, el parte diario (de pasadores y de grupos), los resúmenes, Cobros y Pagos, Subtotales y el ticket de liquidación de grupo ya no imprimen desde un iframe oculto (no era confiable): abren la hoja de compartir con el PDF, o lo descargan si el navegador no deja. En la computadora sigue el diálogo de impresión. Ahora devuelve `Promise<boolean>` y el botón queda deshabilitado hasta la entrega. Si se cancela la hoja de compartir, los diálogos de reportes (`ReportDialogs`, `EditionReportDialog` y el parte de grupos por rango) quedan abiertos con lo elegido. Tests: `__tests__/current-account/pdf-delivery.test.ts`.

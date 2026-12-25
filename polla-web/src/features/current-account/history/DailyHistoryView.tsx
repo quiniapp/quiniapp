@@ -212,8 +212,9 @@ export const DailyHistoryView = () => {
     setPrinting(true);
     try {
       const selectedGroup = groupId ? groupById.get(groupId) : undefined;
-      const done = await delivery.run(() =>
+      const done = await delivery.run((onProgress) =>
         prepareLiquidationSlips({
+          onProgress,
           // Lo liquidado por días lleva el día elegido (en rango, el "Hasta").
           sheets: accounts.map((account) => ({
             account,
@@ -447,6 +448,7 @@ export const DailyHistoryView = () => {
           accounts={views}
           cashierCodeOf={cashierCode}
           exporting={printing || delivery.busy}
+          progress={delivery.progress}
           format={format}
           onFormatChange={setFormat}
           onSelectionChange={delivery.reset}

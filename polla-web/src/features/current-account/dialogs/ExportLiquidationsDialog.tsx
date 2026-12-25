@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { POLLA_LIQUIDATION_NO_GROUP } from '@helper/polla/types/game.type';
 import { AccountPeriodView } from '@/lib/accountPeriod';
 import { filterByGroup, pickedVisible } from '@/lib/cashierPick';
-import type { LiquidationFormat } from '@/functions/current-account/liquidationDelivery';
+import {
+  type LiquidationFormat,
+  type PreparingProgress,
+  preparingLabel,
+} from '@/functions/current-account/liquidationDelivery';
 import { hasAccountMovement } from '@/lib/liquidationSlip';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -48,6 +52,7 @@ export const CashierPickDialog = <T,>({
   listLabel = 'Pasadores',
   busyLabel,
   busy,
+  progress = null,
   format,
   onFormatChange,
   onSelectionChange,
@@ -73,6 +78,8 @@ export const CashierPickDialog = <T,>({
   actionLabel: (count: number, format: LiquidationFormat) => string;
   busyLabel: string;
   busy: boolean;
+  /** Avance mientras se preparan los archivos: reemplaza a `busyLabel`. */
+  progress?: PreparingProgress | null;
   /** Si viene, el selector PDF | Imagen arriba de la lista. */
   format?: LiquidationFormat;
   onFormatChange?: (format: LiquidationFormat) => void;
@@ -218,11 +225,14 @@ export const CashierPickDialog = <T,>({
             disabled={(chosen.length === 0 && !pendingShare) || busy}
           >
             {busy
-              ? busyLabel
+              ? preparingLabel(progress, busyLabel)
               : pendingShare
                 ? 'Compartir'
                 : actionLabel(chosen.length, format ?? 'pdf')}
           </Button>
+          <span role="status" aria-live="polite" className="sr-only">
+            {progress ? preparingLabel(progress, busyLabel) : ''}
+          </span>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -234,6 +244,7 @@ export const ExportLiquidationsDialog = ({
   accounts,
   cashierCodeOf,
   exporting,
+  progress,
   format,
   onFormatChange,
   onSelectionChange,
@@ -244,6 +255,7 @@ export const ExportLiquidationsDialog = ({
   accounts: AccountPeriodView[];
   cashierCodeOf: (account: AccountPeriodView) => string;
   exporting: boolean;
+  progress?: PreparingProgress | null;
   format: LiquidationFormat;
   onFormatChange: (format: LiquidationFormat) => void;
   onSelectionChange?: () => void;
@@ -275,6 +287,7 @@ export const ExportLiquidationsDialog = ({
       actionLabel={exportActionLabel}
       busyLabel="Exportando…"
       busy={exporting}
+      progress={progress}
       format={format}
       onFormatChange={onFormatChange}
       onSelectionChange={onSelectionChange}

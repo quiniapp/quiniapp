@@ -1,10 +1,12 @@
 /* eslint-disable react-refresh/only-export-components -- el selector, su hook y el texto del botón van juntos */
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import {
   type LiquidationFormat,
   type PreparedLiquidation,
+  type PreparingProgress,
   deliverLiquidation,
+  deliveryMessage,
 } from '@/functions/current-account/liquidationDelivery';
 import { ModeToggle } from './shared';
 
@@ -45,15 +47,22 @@ export const exportActionLabel = (count: number, format: LiquidationFormat) =>
 /**
  * Prepara y entrega las liquidaciones. En el celular, si el navegador pide un
  * toque nuevo para compartir las imágenes (`blocked`), lo ya preparado queda en
- * `pending` y `retry` lo comparte sin volver a prepararlo.
+ * `pending` y `retry` lo comparte sin volver a prepararlo. El aviso de lo
+ * entregado sale de acá: quien lo usa no avisa de nuevo. `progress` es el avance
+ * mientras `run` prepara los archivos.
  */
 export const useLiquidationDelivery = () => {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<PreparedLiquidation | null>(null);
+  const [progress, setProgress] = useState<PreparingProgress | null>(null);
+  // Un segundo toque antes del re-render no arranca otra exportación.
+  const working = useRef(false);
 
   const deliver = useCallback(async (prepared: PreparedLiquidation, retry = false) => {
     const result = await deliverLiquidation(prepared, { retry });
-    if (result === 'done') {
+    const message = deliveryMessage(result);
+    if (message) {
+      toast.success(message);
       setPending(null);
       return true;
     }
@@ -65,13 +74,21 @@ export const useLiquidationDelivery = () => {
 
   /** Devuelve true si se entregó; false si no hay nada para exportar o quedó pendiente. */
   const run = useCallback(
-    async (prepare: () => Promise<PreparedLiquidation | null>) => {
+    async (
+      prepare: (
+        onProgress: (done: number, total: number) => void
+      ) => Promise<PreparedLiquidation | null>
+    ) => {
+      if (working.current) return false;
+      working.current = true;
       setBusy(true);
       try {
-        const prepared = await prepare();
+        const prepared = await prepare((done, total) => setProgress({ done, total }));
         if (!prepared) return false;
         return await deliver(prepared);
       } finally {
+        working.current = false;
+        setProgress(null);
         setBusy(false);
       }
     },
@@ -79,7 +96,8 @@ export const useLiquidationDelivery = () => {
   );
 
   const retry = useCallback(async () => {
-    if (!pending) return false;
+    if (!pending || working.current) return false;
+    working.current = true;
     setBusy(true);
     try {
       // Ya es un toque nuevo: si vuelve a bloquear, se entrega el ZIP.
@@ -89,6 +107,7 @@ export const useLiquidationDelivery = () => {
       toast.error('No se pudieron compartir las liquidaciones');
       return false;
     } finally {
+      working.current = false;
       setBusy(false);
     }
   }, [deliver, pending]);
@@ -96,5 +115,5 @@ export const useLiquidationDelivery = () => {
   /** Descarta lo preparado (cambió el formato o lo que se exporta). */
   const reset = useCallback(() => setPending(null), []);
 
-  return { busy, pending, run, retry, reset };
+  return { busy, pending, progress, run, retry, reset };
 };

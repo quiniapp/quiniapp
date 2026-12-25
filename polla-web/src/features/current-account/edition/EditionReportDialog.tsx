@@ -27,7 +27,10 @@ import {
   downloadDailyAccountsPDF,
   downloadDailySummaryPDF,
 } from '@/functions/current-account/accountTablePDF';
-import type { LiquidationFormat } from '@/functions/current-account/liquidationDelivery';
+import {
+  type LiquidationFormat,
+  preparingLabel,
+} from '@/functions/current-account/liquidationDelivery';
 import {
   type LiquidationSlipSheet,
   prepareLiquidationSlips,
@@ -218,8 +221,9 @@ export const EditionReportDialog = ({
       toast.error('Ninguna edición tiene pasadores con movimiento');
       return false;
     }
-    return delivery.run(() =>
+    return delivery.run((onProgress) =>
       prepareLiquidationSlips({
+        onProgress,
         sheets,
         zipName: liquidationZipName({ kind: 'range', from, to }, zipGroupFilter),
         format,
@@ -377,8 +381,9 @@ export const EditionReportDialog = ({
       setPrinting(true);
       // La fecha de la liquidación sale de todos los pasadores de la edición.
       const date = editionLiquidationDate(picking ?? selected, item.liquidated_at);
-      const done = await delivery.run(() =>
+      const done = await delivery.run((onProgress) =>
         prepareLiquidationSlips({
+          onProgress,
           sheets: selected.map((row) => ({
             account: editionAccountView(row, edition),
             cashierCode: cashierCode(row),
@@ -429,6 +434,7 @@ export const EditionReportDialog = ({
         actionLabel={exportActionLabel}
         busyLabel="Exportando…"
         busy={printing || delivery.busy}
+        progress={delivery.progress}
         format={format}
         onFormatChange={setFormat}
         onSelectionChange={delivery.reset}
@@ -533,11 +539,14 @@ export const EditionReportDialog = ({
             disabled={printing || delivery.busy}
           >
             {printing || delivery.busy
-              ? 'Generando…'
+              ? preparingLabel(delivery.progress, 'Generando…')
               : delivery.pending
                 ? 'Compartir'
                 : copy.action}
           </Button>
+          <span role="status" aria-live="polite" className="sr-only">
+            {delivery.progress ? preparingLabel(delivery.progress, 'Generando…') : ''}
+          </span>
         </DialogFooter>
       </DialogContent>
     </Dialog>

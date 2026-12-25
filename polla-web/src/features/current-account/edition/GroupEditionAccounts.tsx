@@ -263,12 +263,14 @@ const sheetsOf = async (accounts: IPollaGroupEditionAccountEntity[], ctx: Sheets
 const prepareZip = async (
   accounts: IPollaGroupEditionAccountEntity[],
   ctx: SheetsContext,
-  format: LiquidationFormat
+  format: LiquidationFormat,
+  onProgress?: (done: number, total: number) => void
 ) => {
   const sheets = await sheetsOf(accounts, ctx);
   return prepareGroupLiquidations({
     sheets,
     format,
+    onProgress,
     zipName: groupLiquidationZipName({
       date: sheets[0]?.date ?? todayIso(),
       special: ctx.special,
@@ -1709,8 +1711,13 @@ export const GroupEditionAccounts = () => {
     const accounts = chosen.flatMap((preview) => (preview.account ? [preview.account] : []));
     setExportingLiquidations(true);
     try {
-      const done = await delivery.run(() =>
-        prepareZip(accounts, { groupById, organizationId, orgName, title, special }, format)
+      const done = await delivery.run((onProgress) =>
+        prepareZip(
+          accounts,
+          { groupById, organizationId, orgName, title, special },
+          format,
+          onProgress
+        )
       );
       if (done) setPickOpen(false);
     } catch (error) {
@@ -1947,6 +1954,7 @@ export const GroupEditionAccounts = () => {
           actionLabel={exportActionLabel}
           busyLabel="Exportando…"
           busy={exportingLiquidations || delivery.busy}
+          progress={delivery.progress}
           format={format}
           onFormatChange={setFormat}
           onSelectionChange={delivery.reset}

@@ -68,22 +68,29 @@ export function downloadPdfBlob(blob: Blob, fileName: string) {
 /**
  * Para compartir un archivo (PDF, ZIP): en mobile abre el share sheet con el
  * archivo; en desktop lo descarga (el fallback a WhatsApp de `sharePdfBlob` no
- * adjunta archivos).
+ * adjunta archivos). Sin `text` se comparte solo el archivo: en iOS, con texto,
+ * WhatsApp lo descarta.
  */
-export const shareFile = async (blob: Blob, fileName: string, text: string, type: string) => {
+export const shareFile = async (
+  blob: Blob,
+  fileName: string,
+  text: string | undefined,
+  type: string
+): Promise<'shared' | 'downloaded' | 'cancelled'> => {
   if (isMobileDevice()) {
     const file = new File([blob], fileName, { type });
     if (navigator.canShare?.({ files: [file] })) {
       try {
-        await navigator.share({ title: fileName, text, files: [file] });
-        return;
+        await navigator.share({ title: fileName, ...(text && { text }), files: [file] });
+        return 'shared';
       } catch (error) {
         // Cancelar el share sheet no es un error.
-        if (error instanceof DOMException && error.name === 'AbortError') return;
+        if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
       }
     }
   }
   downloadPdfBlob(blob, fileName);
+  return 'downloaded';
 };
 
 /** Comparte un PDF largo (ver `shareFile`). */
