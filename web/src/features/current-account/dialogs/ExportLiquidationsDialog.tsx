@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -88,8 +89,11 @@ const ExportLiquidationsDialog = ({
 
   return (
     <Dialog open onOpenChange={(next) => !next && !exporting && onClose()}>
-      <DialogContent className="flex max-h-[90vh] max-w-[95vw] flex-col sm:max-w-[520px]">
-        <DialogHeader>
+      <DialogContent
+        mobileFull
+        className="flex max-h-[90vh] max-w-[95vw] flex-col sm:max-w-[520px]"
+      >
+        <DialogHeader className="max-md:pr-8">
           <DialogTitle>Exportar liquidación</DialogTitle>
           <DialogDescription>
             Se descarga un ZIP con un PDF por pasador, en carpetas por grupo.
@@ -98,81 +102,94 @@ const ExportLiquidationsDialog = ({
           </DialogDescription>
         </DialogHeader>
 
-        {groups.length > 0 && (
-          <Select
-            value={groupFilter || 'all'}
-            onValueChange={(value) => setGroupFilter(value === 'all' ? '' : value)}
-          >
-            <SelectTrigger className="w-full" aria-label="Grupo">
-              <SelectValue placeholder="Todos los grupos" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos los grupos</SelectItem>
-              {groups.map((group) => (
-                <SelectItem key={group.organization_id} value={group.organization_id}>
-                  {group.name}
-                </SelectItem>
-              ))}
-              <SelectItem value={NO_GROUP}>Sin grupo</SelectItem>
-            </SelectContent>
-          </Select>
-        )}
+        {/* En celular scrollea todo el cuerpo; en desktop, solo la lista. */}
+        <DialogBody className="-m-1 flex flex-col gap-4 p-1 md:overflow-hidden">
+          {groups.length > 0 && (
+            <Select
+              value={groupFilter || 'all'}
+              onValueChange={(value) => setGroupFilter(value === 'all' ? '' : value)}
+            >
+              <SelectTrigger className="w-full shrink-0 max-md:min-h-11" aria-label="Grupo">
+                <SelectValue placeholder="Todos los grupos" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos los grupos</SelectItem>
+                {groups.map((group) => (
+                  <SelectItem key={group.organization_id} value={group.organization_id}>
+                    {group.name}
+                  </SelectItem>
+                ))}
+                <SelectItem value={NO_GROUP}>Sin grupo</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
 
-        <div className="flex items-center gap-2 border-b pb-2">
-          <Checkbox
-            id="pick-all"
-            checked={allSelected}
-            onCheckedChange={(checked) => toggleAll(checked === true)}
-          />
-          <Label htmlFor="pick-all" className="cursor-pointer py-1">
-            Seleccionar todos ({chosen.length} de {visible.length})
-          </Label>
-        </div>
-        {hiddenChosen > 0 && (
-          <p className="-mt-2 text-xs text-muted-foreground">
-            {hiddenChosen === 1
-              ? 'Hay 1 tildado de otro grupo: no entra.'
-              : `Hay ${hiddenChosen} tildados de otros grupos: no entran.`}
-          </p>
-        )}
+          <div className="flex items-center gap-2 border-b pb-2">
+            <Checkbox
+              id="pick-all"
+              checked={allSelected}
+              onCheckedChange={(checked) => toggleAll(checked === true)}
+            />
+            <Label
+              htmlFor="pick-all"
+              className="cursor-pointer py-1 max-md:flex max-md:min-h-11 max-md:flex-1 max-md:items-center"
+            >
+              Seleccionar todos ({chosen.length} de {visible.length})
+            </Label>
+          </div>
+          {hiddenChosen > 0 && (
+            <p className="-mt-2 text-xs text-muted-foreground">
+              {hiddenChosen === 1
+                ? 'Hay 1 tildado de otro grupo: no entra.'
+                : `Hay ${hiddenChosen} tildados de otros grupos: no entran.`}
+            </p>
+          )}
 
-        <ul className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1" aria-label="Pasadores">
-          {visible.map((account) => {
-            const id = idOf(account);
-            const moved = hasAccountMovement(account);
-            return (
-              <li key={id} className="flex items-center gap-2 border-b py-1.5 last:border-0">
-                <Checkbox
-                  id={`pick-${id}`}
-                  checked={selected.has(id)}
-                  onCheckedChange={(checked) => toggle(id, checked === true)}
-                />
-                <Label
-                  htmlFor={`pick-${id}`}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 font-normal"
-                >
-                  <span className="min-w-0 truncate">
-                    {account.user_number} · {account.user_name}
-                  </span>
-                  <span
-                    className={
-                      moved ? 'shrink-0 tabular-nums' : 'shrink-0 text-xs text-muted-foreground'
-                    }
+          <ul className="-mx-1 px-1 md:min-h-0 md:flex-1 md:overflow-y-auto" aria-label="Pasadores">
+            {visible.map((account) => {
+              const id = idOf(account);
+              const moved = hasAccountMovement(account);
+              return (
+                <li key={id} className="flex items-center gap-2 border-b py-1.5 last:border-0">
+                  <Checkbox
+                    id={`pick-${id}`}
+                    checked={selected.has(id)}
+                    onCheckedChange={(checked) => toggle(id, checked === true)}
+                  />
+                  <Label
+                    htmlFor={`pick-${id}`}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 font-normal max-md:min-h-11"
                   >
-                    {moved ? `$${money(Number(account.total ?? 0))}` : 'Sin movimiento'}
-                  </span>
-                </Label>
-              </li>
-            );
-          })}
-        </ul>
+                    <span className="min-w-0 truncate">
+                      {account.user_number} · {account.user_name}
+                    </span>
+                    <span
+                      className={
+                        moved ? 'shrink-0 tabular-nums' : 'shrink-0 text-xs text-muted-foreground'
+                      }
+                    >
+                      {moved ? `$${money(Number(account.total ?? 0))}` : 'Sin movimiento'}
+                    </span>
+                  </Label>
+                </li>
+              );
+            })}
+          </ul>
+        </DialogBody>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={exporting}>
+          <Button
+            type="button"
+            variant="outline"
+            className="max-md:min-h-11"
+            onClick={onClose}
+            disabled={exporting}
+          >
             Cancelar
           </Button>
           <Button
             type="button"
+            className="max-md:min-h-11"
             onClick={() => onExport(chosen)}
             disabled={chosen.length === 0 || exporting}
           >

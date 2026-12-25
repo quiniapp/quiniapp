@@ -4,6 +4,18 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-25 (cuenta corriente en el celular)
+
+Cambios por debajo de 768px; en desktop la página se ve igual.
+
+- **`features/current-account/index.tsx`**: quedan a la vista Generar Liquidación (si no es ADMIN), Exportar Liquidación y Actualizar; Diario, Cobros y Pagos, Resumen y Subtotales pasan a "Más acciones".
+- **`components/more-actions.tsx`** (nuevo): `MoreActions`, las acciones secundarias detrás de un botón en celular.
+- **`features/current-account/current-account-table/index.tsx`**: cada tarjeta muestra número, nombre, Total y Liquidar, y despliega el resto de los montos al tocarla. El Total General pasa arriba de la lista. Las tarjetas se usan ahora también entre 640 y 767px. Se borró un `console.log` del rol.
+- **`components/modals/UserCurrentAccountModal.tsx`** ("Liquidar"): pantalla completa, botones fijos al pie, campos en dos columnas y las tablas de tickets y aciertos sin scroll propio. El contenido se monta al abrir (antes un `return null` antes de los hooks daba un error interno de React).
+- **`features/current-account/dialogs/ExportLiquidationsDialog.tsx`**: pantalla completa, con título y botones fijos.
+- **`PrintTotalsModal`, `PrintDailySummaryModal`, `PrintSubtotalsModal`**: botones a todo el ancho y controles de 44px con texto de 16px (`lib/mobileForm.ts`).
+- **`components/button/IconButton.tsx`**: prop `form`, para enviar un formulario desde fuera de él.
+
 ### Fixed - 2026-12-25 (generar liquidación en el celular)
 
 - **`components/modals/GenerateLiquitationModal.tsx`**: en el celular era una tabla de 12 columnas más alta que la pantalla, con el título y los botones inalcanzables. Ahora ocupa toda la pantalla y por debajo de 768px muestra una tarjeta por cuenta (Reclamos, Cobros y Pagos con campos de 44px y texto de 16px, para que iOS no haga zoom). Los botones quedan fijos abajo, en el celular con el Total general arriba. En desktop sigue la tabla.

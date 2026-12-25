@@ -21,6 +21,7 @@ import { Checkbox } from '../ui/checkbox';
 import { Label } from '../ui/label';
 import { useState } from 'react';
 import { useGetUserByNumber } from '@/hooks/fetchs/users/useUsersByNumber';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 interface UserCurrentAccountModalProps {
   isOpen: boolean;
@@ -28,12 +29,13 @@ interface UserCurrentAccountModalProps {
   currentAccount?: ICurrentAccountEntityFront;
 }
 
-const UserCurrentAccountModal = ({
-  isOpen,
+const FORM_ID = 'user-liquidation-form';
+
+const UserLiquidationDialog = ({
   onClose,
   currentAccount,
-}: UserCurrentAccountModalProps) => {
-  if (!isOpen) return null;
+}: Omit<UserCurrentAccountModalProps, 'isOpen'>) => {
+  const isMobile = useIsMobile();
   const [calcLeave, setCalcLeave] = useState<boolean>(false);
   const [leaveInSubtotal, setLeaveInSubtotal] = useState<boolean>(false);
   const methods = useForm<ICurrentAccountEntityFront>({
@@ -78,7 +80,6 @@ const UserCurrentAccountModal = ({
 
   const { mutate } = useUpdateCurrentAcoountByUser();
   const onSubmit = (values: ICurrentAccountEntityFront) => {
-
     mutate({
       date: currentAccount?.date ?? '',
       current_account_id: currentAccount?.current_account_id ?? '',
@@ -99,17 +100,45 @@ const UserCurrentAccountModal = ({
     setCalcLeave(!enable);
   };
 
+  // En celular van fijos al pie, fuera del form (por eso `form`); en desktop, al final del form.
+  const actions = (
+    <Flex className="justify-center gap-2 md:mt-6 flex-col sm:flex-row w-full md:px-4">
+      <IconButton
+        label="Generar Liquidación"
+        type="submit"
+        form={FORM_ID}
+        variant="success"
+        className="w-full uppercase max-md:min-h-11"
+      />
+      <IconButton
+        label="Cancelar"
+        type="button"
+        onClick={onClose}
+        variant="destructive"
+        className="w-full max-md:min-h-11"
+      />
+    </Flex>
+  );
+
   return (
     <Modal
       title={`Liquidar ${currentAccount?.user_name}-${currentAccount?.user_number} del día ${dayjs(currentAccount?.date).format('DD-MM-YYYY')}`}
-      isOpen={isOpen}
+      isOpen
       onClose={onClose}
-      className="flex flex-col items-center !max-w-[95vw] sm:!max-w-[90vw] md:!max-w-[980px] w-full m-auto bg-[#060813] pt-4 sm:pt-6 md:pt-[36px]"
+      mobileFull
+      footer={isMobile ? actions : undefined}
+      // md: en desktop scrollea el modal entero (el cuerpo no tiene scroll propio)
+      className="flex flex-col items-center !max-w-[95vw] sm:!max-w-[90vw] md:!max-w-[980px] w-full m-auto bg-[#060813] pt-4 sm:pt-6 md:pt-[36px] md:overflow-y-auto md:[&>[data-slot=dialog-body]]:flex-none md:[&>[data-slot=dialog-body]]:overflow-visible"
     >
       <FormProvider {...methods}>
-        <form onSubmit={handleSubmit(onSubmit)} className="w-full">
-          <Flex className="justify-center gap-1 sm:gap-3 flex-col sm:flex-row">
-            <FlexCol className="items-between pt-2">
+        {/* md:w-fit: en desktop el form mide lo que su contenido, centrado */}
+        <form
+          id={FORM_ID}
+          onSubmit={handleSubmit(onSubmit)}
+          className="w-full md:mx-auto md:w-fit md:max-w-full"
+        >
+          <div className="max-md:grid max-md:grid-cols-2 max-md:items-end max-md:gap-x-2 md:flex md:justify-center md:gap-3 max-md:[&_input]:h-11 max-md:[&_input]:text-base">
+            <FlexCol className="items-between pt-2 max-md:contents [&>div]:max-md:flex-col [&>div]:max-md:items-stretch">
               <LabelInputForm<ICurrentAccountEntityFront> name="pass" label="Pase" type="number" />
               <LabelInputForm<ICurrentAccountEntityFront>
                 name="cashier_commission"
@@ -139,7 +168,7 @@ const UserCurrentAccountModal = ({
               />
             </FlexCol>
 
-            <FlexCol className="items-between pt-2">
+            <FlexCol className="items-between pt-2 max-md:contents [&>div]:max-md:flex-col [&>div]:max-md:items-stretch">
               <LabelInputForm<ICurrentAccountEntityFront>
                 name="previous_balance"
                 label="Saldo Anterior"
@@ -165,31 +194,43 @@ const UserCurrentAccountModal = ({
                 label="Arrastre nuevo"
                 type="number"
               />
-              <Flex className="items-center gap-1 sm:gap-3 px-1 py-1">
+              <Flex className="items-center gap-1 sm:gap-3 px-1 py-1 max-md:col-span-2 max-md:!flex-row max-md:!items-center">
                 <Checkbox
+                  id="liquidate-leave"
                   checked={calcLeave}
                   onClick={() => handleCalcLeave(calcLeave)}
                   className="border-white bg-white"
                 />
-                <Label>Liquidar deje</Label>
+                <Label
+                  htmlFor="liquidate-leave"
+                  className="max-md:flex max-md:min-h-11 max-md:flex-1 max-md:items-center max-md:pl-2"
+                >
+                  Liquidar deje
+                </Label>
               </Flex>
               {calcLeave && (
-                <Flex className="items-center gap-1 sm:gap-3 ml-4" onClick={() => {}}>
+                <Flex className="items-center gap-1 sm:gap-3 ml-4 max-md:col-span-2 max-md:!flex-row max-md:!items-center">
                   <Checkbox
+                    id="leave-in-subtotal"
                     checked={leaveInSubtotal}
                     onClick={() => setLeaveInSubtotal((v) => !v)}
                   />
-                  <Label className="text-white/80 text-sm">Descontar del subtotal</Label>
+                  <Label
+                    htmlFor="leave-in-subtotal"
+                    className="text-white/80 text-sm max-md:flex max-md:min-h-11 max-md:flex-1 max-md:items-center max-md:pl-2"
+                  >
+                    Descontar del subtotal
+                  </Label>
                 </Flex>
               )}
               <LabelInputForm<ICurrentAccountEntityFront> name="leave" label="Deje" type="number" />
             </FlexCol>
-          </Flex>
+          </div>
 
-          <Flex className="gap-1 sm:gap-3 flex-col sm:flex-row mt-2">
+          <Flex className="gap-1 md:gap-3 flex-col md:flex-row mt-2">
             <FlexCol className="flex-1 min-w-0">
               <span className="text-nowrap text-sm mb-1">Tickets a liquidar</span>
-              <div className="h-48 sm:h-60 overflow-y-auto">
+              <div className="md:h-60 md:overflow-y-auto">
                 <Table className="overflow-hidden">
                   <TableHeader className="border overflow-hidden">
                     <TableRow>
@@ -209,7 +250,9 @@ const UserCurrentAccountModal = ({
                       <TableRow>
                         <TableCell colSpan={14} className="text-center">
                           <FlexCol className="items-center justify-center gap-1">
-                            <Text size="lg" weight="semibold">No se encontraron tickets</Text>
+                            <Text size="lg" weight="semibold">
+                              No se encontraron tickets
+                            </Text>
                           </FlexCol>
                         </TableCell>
                       </TableRow>
@@ -227,7 +270,7 @@ const UserCurrentAccountModal = ({
             </FlexCol>
             <FlexCol className="flex-1 min-w-0">
               <span className="text-nowrap text-sm mb-1">Aciertos a liquidar</span>
-              <div className="h-48 sm:h-60 overflow-y-auto overflow-x-auto">
+              <div className="md:h-60 md:overflow-y-auto overflow-x-auto">
                 <Table className="overflow-hidden">
                   <TableHeader className="border overflow-hidden">
                     <TableRow>
@@ -276,25 +319,15 @@ const UserCurrentAccountModal = ({
               </div>
             </FlexCol>
           </Flex>
-          <Flex className="justify-center gap-2 mt-6 flex-col sm:flex-row w-full px-2 sm:px-4">
-            <IconButton
-              label="Generar Liquidación"
-              type="submit"
-              variant="success"
-              className="w-full uppercase"
-            />
-            <IconButton
-              label="Cancelar"
-              type="button"
-              onClick={onClose}
-              variant="destructive"
-              className="w-full"
-            />
-          </Flex>
+          {!isMobile && actions}
         </form>
       </FormProvider>
     </Modal>
   );
 };
+
+// El contenido se monta al abrir: cada apertura arranca con los datos de la cuenta
+const UserCurrentAccountModal = ({ isOpen, ...props }: UserCurrentAccountModalProps) =>
+  isOpen ? <UserLiquidationDialog {...props} /> : null;
 
 export default UserCurrentAccountModal;

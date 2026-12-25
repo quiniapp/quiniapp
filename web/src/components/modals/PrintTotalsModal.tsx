@@ -29,6 +29,8 @@ import { useCreateOrgExpense } from '@/hooks/mutations/org-expense/useCreateOrgE
 import { useDeleteOrgExpense } from '@/hooks/mutations/org-expense/useDeleteOrgExpense';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
 import { BACKEND_ROUTES } from '../../../routes/routes';
+import { MOBILE_TOUCH_FORM } from '@/lib/mobileForm';
+import { cn } from '@/lib/utils';
 
 const ALL_GROUPS = '__all__';
 
@@ -159,7 +161,7 @@ const PrintTotalsModal = ({
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Exportar Cobros y Pagos" className="max-w-md">
-      <div className="space-y-4">
+      <div className={cn('space-y-4', MOBILE_TOUCH_FORM)}>
         {/* Modo */}
         <div className="space-y-2">
           <Label>Tipo de reporte</Label>
@@ -241,19 +243,19 @@ const PrintTotalsModal = ({
               ))}
 
               {/* Form para agregar nuevo gasto */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 max-md:flex-wrap">
                 <Input
                   placeholder="Nombre del gasto"
                   value={newExpenseName}
                   onChange={(e) => setNewExpenseName(e.target.value)}
-                  className="flex-1"
+                  className="flex-1 max-md:basis-full"
                 />
                 <Input
                   type="number"
                   placeholder="Monto"
                   value={newExpenseAmount}
                   onChange={(e) => setNewExpenseAmount(e.target.value)}
-                  className="w-28"
+                  className="w-28 max-md:flex-1"
                 />
                 <Button
                   type="button"
@@ -313,7 +315,7 @@ const PrintTotalsModal = ({
           </>
         )}
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex flex-col-reverse gap-2 pt-2 md:flex-row md:justify-end">
           <Button variant="outline" onClick={onClose} disabled={printing}>
             Cancelar
           </Button>
