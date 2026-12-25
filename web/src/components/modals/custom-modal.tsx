@@ -46,22 +46,22 @@ const Modal = ({
         className={cn(fixedParts && 'flex flex-col overflow-hidden', className)}
         aria-describedby={description ? descId : undefined}
       >
-        <DialogHeader className={cn(fixedParts && 'shrink-0 pr-8')}>
+        <DialogHeader className={cn(fixedParts && 'shrink-0 max-md:w-full max-md:pr-8')}>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription id={descId}>{description}</DialogDescription>}
         </DialogHeader>
 
         {fixedParts ? (
-          // w-full: algunos modales usan items-center y el cuerpo quedaría angosto en celular
-          <DialogBody className="py-4 max-md:w-full">{children}</DialogBody>
+          // w-full: algunos modales usan items-center y el cuerpo quedaría angosto
+          <DialogBody className="w-full py-4">{children}</DialogBody>
         ) : (
           <div className="py-4">{children}</div>
         )}
 
-        {footer && <div className="shrink-0 border-t pt-3 max-md:w-full">{footer}</div>}
+        {footer && <div className="w-full shrink-0 border-t pt-3">{footer}</div>}
 
         {isCloseButton && (
-          <DialogFooter className={cn(fixedParts && 'shrink-0')}>
+          <DialogFooter className={cn(fixedParts && 'w-full shrink-0')}>
             <DialogClose asChild>
               <button className="px-4 py-2 rounded" onClick={onClose}>
                 Cerrar
