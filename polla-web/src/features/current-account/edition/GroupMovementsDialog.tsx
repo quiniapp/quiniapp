@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -94,109 +95,117 @@ export const GroupMovementsDialog = ({
 
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
-      <DialogContent className="flex max-h-[90vh] max-w-[95vw] flex-col sm:max-w-[520px]">
-        <DialogHeader>
-          <DialogTitle>Movimientos de {groupName}</DialogTitle>
+      <DialogContent
+        mobileFull
+        className="flex max-h-[90vh] max-w-[95vw] flex-col sm:max-w-[520px]"
+      >
+        <DialogHeader className="shrink-0">
+          <DialogTitle className="max-md:pr-8">Movimientos de {groupName}</DialogTitle>
           <DialogDescription>
             Cobros del grupo en la edición. Se cargan al liquidar el grupo; acá se corrige el monto
             o se borran.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {isError && movements.length === 0 ? (
-            <div className="flex items-center justify-between gap-2 py-2 text-sm">
-              <span className="text-destructive">No se pudieron cargar los movimientos.</span>
-              <Button type="button" size="sm" variant="outline" onClick={() => void refetch()}>
-                Reintentar
-              </Button>
-            </div>
-          ) : movements.length === 0 ? (
-            <p className="py-2 text-sm text-muted-foreground">
-              {isFetching ? 'Cargando…' : 'No hay movimientos del grupo en la edición.'}
-            </p>
-          ) : (
-            <ul aria-label="Movimientos del grupo">
-              {movements.map((movement) => {
-                const id = movement.polla_group_edition_movement_id;
-                return (
-                  <li
-                    key={id}
-                    className={cn(
-                      'flex items-center gap-2 border-b px-2 py-2 text-sm last:border-0',
-                      editing?.polla_group_edition_movement_id === id && 'bg-muted/60'
-                    )}
-                  >
-                    <span className="min-w-0 flex-1">
-                      {fmtDate(movement.date)} · {LABEL[movement.type]} ·{' '}
-                      <span className="font-medium tabular-nums">${fmtMoney(movement.amount)}</span>
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      title="Editar monto"
-                      aria-label={`Editar el ${LABEL[movement.type].toLowerCase()} del ${fmtDate(movement.date)}`}
-                      disabled={busy}
-                      onClick={() => startEdit(movement)}
-                    >
-                      <Pencil />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      title="Eliminar"
-                      aria-label={`Eliminar el ${LABEL[movement.type].toLowerCase()} del ${fmtDate(movement.date)}`}
-                      disabled={busy}
-                      onClick={() => setDeleting(movement)}
-                    >
-                      <Trash2 />
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-
-        {editing && (
-          <form
-            className="flex flex-col gap-2 border-t pt-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              save();
-            }}
-          >
-            <Label htmlFor="group-movement-amount">
-              Monto del {LABEL[editing.type].toLowerCase()} del {fmtDate(editing.date)}
-            </Label>
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                id="group-movement-amount"
-                inputMode="decimal"
-                autoFocus
-                aria-invalid={(amount.trim() !== '' && !validAmount) || undefined}
-                className="w-40 text-right tabular-nums aria-[invalid]:border-destructive"
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-              />
-              <div className="ml-auto flex gap-2">
-                <Button type="button" variant="outline" disabled={busy} onClick={stopEditing}>
-                  Cancelar edición
-                </Button>
-                <Button type="submit" disabled={!validAmount || busy}>
-                  {updating ? 'Guardando…' : 'Guardar'}
+        <DialogBody className="-m-1 flex flex-col gap-4 p-1">
+          {/* Con la ventana baja (celular acostado) scrollea todo el cuerpo, no solo la lista. */}
+          <div className="min-h-0 flex-1 overflow-y-auto [@media(max-height:600px)]:flex-none">
+            {isError && movements.length === 0 ? (
+              <div className="flex items-center justify-between gap-2 py-2 text-sm">
+                <span className="text-destructive">No se pudieron cargar los movimientos.</span>
+                <Button type="button" size="sm" variant="outline" onClick={() => void refetch()}>
+                  Reintentar
                 </Button>
               </div>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Tiene que ser mayor a 0. No cambia la fecha de la liquidación.
-            </p>
-          </form>
-        )}
+            ) : movements.length === 0 ? (
+              <p className="py-2 text-sm text-muted-foreground">
+                {isFetching ? 'Cargando…' : 'No hay movimientos del grupo en la edición.'}
+              </p>
+            ) : (
+              <ul aria-label="Movimientos del grupo">
+                {movements.map((movement) => {
+                  const id = movement.polla_group_edition_movement_id;
+                  return (
+                    <li
+                      key={id}
+                      className={cn(
+                        'flex items-center gap-2 border-b px-2 py-2 text-sm last:border-0',
+                        editing?.polla_group_edition_movement_id === id && 'bg-muted/60'
+                      )}
+                    >
+                      <span className="min-w-0 flex-1">
+                        {fmtDate(movement.date)} · {LABEL[movement.type]} ·{' '}
+                        <span className="font-medium tabular-nums">
+                          ${fmtMoney(movement.amount)}
+                        </span>
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        title="Editar monto"
+                        aria-label={`Editar el ${LABEL[movement.type].toLowerCase()} del ${fmtDate(movement.date)}`}
+                        disabled={busy}
+                        onClick={() => startEdit(movement)}
+                      >
+                        <Pencil />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        title="Eliminar"
+                        aria-label={`Eliminar el ${LABEL[movement.type].toLowerCase()} del ${fmtDate(movement.date)}`}
+                        disabled={busy}
+                        onClick={() => setDeleting(movement)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
 
-        <DialogFooter>
+          {editing && (
+            <form
+              className="flex flex-col gap-2 border-t pt-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                save();
+              }}
+            >
+              <Label htmlFor="group-movement-amount">
+                Monto del {LABEL[editing.type].toLowerCase()} del {fmtDate(editing.date)}
+              </Label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  id="group-movement-amount"
+                  inputMode="decimal"
+                  autoFocus
+                  aria-invalid={(amount.trim() !== '' && !validAmount) || undefined}
+                  className="w-40 text-right tabular-nums aria-[invalid]:border-destructive"
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                />
+                <div className="ml-auto flex gap-2">
+                  <Button type="button" variant="outline" disabled={busy} onClick={stopEditing}>
+                    Cancelar edición
+                  </Button>
+                  <Button type="submit" disabled={!validAmount || busy}>
+                    {updating ? 'Guardando…' : 'Guardar'}
+                  </Button>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Tiene que ser mayor a 0. No cambia la fecha de la liquidación.
+              </p>
+            </form>
+          )}
+        </DialogBody>
+
+        <DialogFooter className="shrink-0">
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
             Cerrar
           </Button>

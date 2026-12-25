@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { AlertTriangle } from 'lucide-react';
 import {
@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -34,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { fmtMoney } from '../format';
 
 type Entries = IGenerateEditionLiquidationPayload['entries'];
@@ -48,6 +50,13 @@ const INPUTS = [
 type InputKey = (typeof INPUTS)[number]['key'];
 
 const NO_MOVEMENTS: IEditionNewMovements = { claim: 0, collection: 0, payment: 0 };
+
+/** Lo que se compara entre la liquidación anterior y las jugadas de hoy. */
+const DIFFERENCE_FIELDS = [
+  ['bets_pass', 'Pase'],
+  ['deleted_pass', 'Borradas'],
+  ['total', 'Debe'],
+] as const;
 
 /**
  * Lo escrito en las celdas de un pasador: vacío es 0. Cobro y pago no pueden
@@ -97,6 +106,7 @@ export const GenerateEditionLiquidationDialog = ({
 }) => {
   const editionId = item.edition.polla_edition_id;
   const { mutateAsync: generate, isPending } = useGenerateEditionLiquidation();
+  const isMobile = useMediaQuery('(max-width: 767px)');
 
   const [selected, setSelected] = useState(
     () => new Set(rows.filter(hasEditionMovement).map((row) => row.polla_user_id))
@@ -194,57 +204,85 @@ export const GenerateEditionLiquidationDialog = ({
   if (differences) {
     return (
       <Dialog open onOpenChange={(next) => !next && !isPending && onClose()}>
-        <DialogContent className="flex max-h-[90vh] max-w-[95vw] flex-col sm:max-w-[820px]">
-          <DialogHeader>
-            <DialogTitle>Cambió desde la última liquidación</DialogTitle>
+        <DialogContent
+          mobileFull
+          className="flex max-h-[90vh] max-w-[95vw] flex-col sm:max-w-[820px]"
+        >
+          <DialogHeader className="shrink-0">
+            <DialogTitle className="max-md:pr-8">Cambió desde la última liquidación</DialogTitle>
             <DialogDescription>
               Las jugadas de estos pasadores no son las de su liquidación anterior. Elegí con cuáles
               seguir. Los reclamos, cobros y pagos que escribiste se cargan igual.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="min-h-0 flex-1 overflow-auto rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Pasador</TableHead>
-                  <TableHead className="text-right">Pase viejo</TableHead>
-                  <TableHead className="text-right">Pase nuevo</TableHead>
-                  <TableHead className="text-right">Borradas viejas</TableHead>
-                  <TableHead className="text-right">Borradas nuevas</TableHead>
-                  <TableHead className="text-right">Debe viejo</TableHead>
-                  <TableHead className="text-right">Debe nuevo</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+          {isMobile ? (
+            <DialogBody>
+              <ul className="flex flex-col gap-2" aria-label="Diferencias por pasador">
                 {differences.list.map((difference) => (
-                  <TableRow key={difference.polla_user_id}>
-                    <TableCell className="whitespace-nowrap">
+                  <li key={difference.polla_user_id} className="rounded-md border p-3">
+                    <p className="break-words font-medium">
                       {codeOf(difference)}
                       {difference.user_name}
-                    </TableCell>
-                    {(
-                      [
-                        difference.old.bets_pass,
-                        difference.new.bets_pass,
-                        difference.old.deleted_pass,
-                        difference.new.deleted_pass,
-                        difference.old.total,
-                        difference.new.total,
-                      ] as const
-                    ).map((value, index) => (
-                      <Money key={index} value={value} />
-                    ))}
-                  </TableRow>
+                    </p>
+                    <dl className="mt-2 grid grid-cols-[auto_1fr_1fr] gap-x-3 gap-y-1 text-sm">
+                      <dt />
+                      <dd className="text-right text-muted-foreground">Viejo</dd>
+                      <dd className="text-right text-muted-foreground">Nuevo</dd>
+                      {DIFFERENCE_FIELDS.map(([key, label]) => (
+                        <Fragment key={key}>
+                          <dt className="text-muted-foreground">{label}</dt>
+                          <dd className="text-right tabular-nums">
+                            ${fmtMoney(difference.old[key])}
+                          </dd>
+                          <dd className="text-right tabular-nums">
+                            ${fmtMoney(difference.new[key])}
+                          </dd>
+                        </Fragment>
+                      ))}
+                    </dl>
+                  </li>
                 ))}
-              </TableBody>
-            </Table>
-          </div>
+              </ul>
+            </DialogBody>
+          ) : (
+            <DialogBody className="overflow-x-auto rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Pasador</TableHead>
+                    <TableHead className="text-right">Pase viejo</TableHead>
+                    <TableHead className="text-right">Pase nuevo</TableHead>
+                    <TableHead className="text-right">Borradas viejas</TableHead>
+                    <TableHead className="text-right">Borradas nuevas</TableHead>
+                    <TableHead className="text-right">Debe viejo</TableHead>
+                    <TableHead className="text-right">Debe nuevo</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {differences.list.map((difference) => (
+                    <TableRow key={difference.polla_user_id}>
+                      <TableCell className="whitespace-nowrap">
+                        {codeOf(difference)}
+                        {difference.user_name}
+                      </TableCell>
+                      {DIFFERENCE_FIELDS.map(([key]) => (
+                        <Fragment key={key}>
+                          <Money value={difference.old[key]} />
+                          <Money value={difference.new[key]} />
+                        </Fragment>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </DialogBody>
+          )}
           <p className="text-xs text-muted-foreground">
             El Debe de esta tabla es sin lo que escribiste recién.
           </p>
 
-          <DialogFooter>
+          <DialogFooter className="shrink-0">
             <Button
               type="button"
               variant="outline"
@@ -276,9 +314,12 @@ export const GenerateEditionLiquidationDialog = ({
 
   return (
     <Dialog open onOpenChange={(next) => !next && !isPending && onClose()}>
-      <DialogContent className="flex max-h-[90vh] max-w-[95vw] flex-col lg:max-w-[1200px]">
-        <DialogHeader>
-          <DialogTitle>Generar liquidación · {title}</DialogTitle>
+      <DialogContent
+        mobileFull
+        className="flex max-h-[90vh] max-w-[95vw] flex-col lg:max-w-[1200px]"
+      >
+        <DialogHeader className="shrink-0">
+          <DialogTitle className="max-md:pr-8">Generar liquidación · {title}</DialogTitle>
           <DialogDescription>
             Tildá a quién liquidar. En Reclamos, Cobros y Pagos escribí lo que se suma hoy: queda
             como un movimiento nuevo con fecha de hoy (lo que ya tenía se corrige tocando su fila).
@@ -286,146 +327,146 @@ export const GenerateEditionLiquidationDialog = ({
           </DialogDescription>
         </DialogHeader>
 
-        <label className="flex w-fit items-center gap-2 text-sm">
-          <Checkbox
-            checked={allSelected}
-            onCheckedChange={(checked) =>
-              setSelected(
-                checked === true ? new Set(rows.map((row) => row.polla_user_id)) : new Set()
-              )
-            }
-            aria-label="Seleccionar todos"
-          />
-          Seleccionar todos ({chosen.length} de {rows.length})
-        </label>
+        <DialogBody className="-m-1 flex flex-col gap-4 p-1">
+          <label className="flex w-fit items-center gap-2 text-sm">
+            <Checkbox
+              checked={allSelected}
+              onCheckedChange={(checked) =>
+                setSelected(
+                  checked === true ? new Set(rows.map((row) => row.polla_user_id)) : new Set()
+                )
+              }
+              aria-label="Seleccionar todos"
+            />
+            Seleccionar todos ({chosen.length} de {rows.length})
+          </label>
 
-        {/* Celular: una tarjeta por pasador. */}
-        <ul
-          className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto md:hidden"
-          aria-label="Pasadores a liquidar"
-        >
-          {rows.map((row) => {
-            const id = row.polla_user_id;
-            const isChosen = selected.has(id);
-            const view = preview(row);
-            return (
-              <li
-                key={id}
-                className={cn('rounded-md border p-3', !isChosen && 'text-muted-foreground')}
-              >
-                <div className="flex items-start gap-2">
-                  <Checkbox
-                    checked={isChosen}
-                    onCheckedChange={(checked) => toggle(id, checked === true)}
-                    aria-label={`Liquidar a ${row.user_name}`}
-                    disabled={isPending}
-                    className="mt-0.5"
-                  />
-                  <span className="min-w-0 flex-1 break-words font-medium">
-                    {codeOf(row)}
-                    {row.user_name}
-                    {row.differs && (
-                      <AlertTriangle
-                        className="ml-1 inline size-4 text-amber-600"
-                        aria-label="Cambió desde la última liquidación"
-                      />
-                    )}
-                  </span>
-                  <span className="shrink-0 font-semibold tabular-nums">
-                    Debe ${fmtMoney(view.total)}
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                  Pase ${fmtMoney(view.pass)} · Comisión ${fmtMoney(view.cashier_commission)} ·
-                  Subtotal ${fmtMoney(view.subtotal)}
-                </p>
-                <div className="mt-2 flex flex-col gap-2">
-                  {INPUTS.map((input) => (
-                    <div key={input.key} className="flex items-center gap-2 text-sm">
-                      <span className="w-20 shrink-0">{input.label}</span>
-                      {amountInput(row, input)}
-                      <span className="min-w-0 text-xs text-muted-foreground tabular-nums">
-                        tenía ${fmtMoney(row[input.column])}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-
-        <div className="hidden min-h-0 flex-1 overflow-auto rounded-md border md:block">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-8" />
-                <TableHead>Pasador</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Pase jugadas</TableHead>
-                <TableHead className="text-right">Borradas</TableHead>
-                <TableHead className="text-right">Pase</TableHead>
-                <TableHead className="text-right">Comisión</TableHead>
-                <TableHead className="text-right">Reclamos</TableHead>
-                <TableHead className="text-right">Subtotal</TableHead>
-                <TableHead className="text-right">Cobros</TableHead>
-                <TableHead className="text-right">Pagos</TableHead>
-                <TableHead className="text-right">Debe</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((row) => {
-                const id = row.polla_user_id;
-                const isChosen = selected.has(id);
-                const view = preview(row);
-                const inputCell = (input: (typeof INPUTS)[number]) => (
-                  <TableCell key={input.key} className="text-right">
-                    <span className="block whitespace-nowrap text-xs text-muted-foreground tabular-nums">
-                      Tenía ${fmtMoney(row[input.column])}
+          {/* Celular: una tarjeta por pasador. */}
+          <ul className="flex flex-col gap-2 md:hidden" aria-label="Pasadores a liquidar">
+            {rows.map((row) => {
+              const id = row.polla_user_id;
+              const isChosen = selected.has(id);
+              const view = preview(row);
+              return (
+                <li
+                  key={id}
+                  className={cn('rounded-md border p-3', !isChosen && 'text-muted-foreground')}
+                >
+                  <div className="flex items-start gap-2">
+                    <Checkbox
+                      checked={isChosen}
+                      onCheckedChange={(checked) => toggle(id, checked === true)}
+                      aria-label={`Liquidar a ${row.user_name}`}
+                      disabled={isPending}
+                      className="mt-0.5"
+                    />
+                    <span className="min-w-0 flex-1 break-words font-medium">
+                      {codeOf(row)}
+                      {row.user_name}
+                      {row.differs && (
+                        <AlertTriangle
+                          className="ml-1 inline size-4 text-amber-600"
+                          aria-label="Cambió desde la última liquidación"
+                        />
+                      )}
                     </span>
-                    {amountInput(row, input, 'ml-auto')}
-                  </TableCell>
-                );
-                return (
-                  <TableRow key={id} className={cn(!isChosen && 'text-muted-foreground')}>
-                    <TableCell>
-                      <Checkbox
-                        checked={isChosen}
-                        onCheckedChange={(checked) => toggle(id, checked === true)}
-                        aria-label={`Liquidar a ${row.user_name}`}
-                        disabled={isPending}
-                      />
-                    </TableCell>
-                    <TableCell className="max-w-[220px]">
-                      <span className="flex items-center gap-1">
-                        <span className="truncate">
-                          {codeOf(row)}
-                          {row.user_name}
+                    <span className="shrink-0 font-semibold tabular-nums">
+                      Debe ${fmtMoney(view.total)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                    Pase ${fmtMoney(view.pass)} · Comisión ${fmtMoney(view.cashier_commission)} ·
+                    Subtotal ${fmtMoney(view.subtotal)}
+                  </p>
+                  <div className="mt-2 flex flex-col gap-2">
+                    {INPUTS.map((input) => (
+                      <div key={input.key} className="flex items-center gap-2 text-sm">
+                        <span className="w-20 shrink-0">{input.label}</span>
+                        {amountInput(row, input)}
+                        <span className="min-w-0 text-xs text-muted-foreground tabular-nums">
+                          tenía ${fmtMoney(row[input.column])}
                         </span>
-                        {row.differs && (
-                          <AlertTriangle
-                            className="size-4 shrink-0 text-amber-600"
-                            aria-label="Cambió desde la última liquidación"
-                          />
-                        )}
-                      </span>
-                    </TableCell>
-                    <Money value={view.bets_pass} />
-                    <Money value={view.deleted_pass} />
-                    <Money value={view.pass} />
-                    <Money value={view.cashier_commission} />
-                    {inputCell(INPUTS[0])}
-                    <Money value={view.subtotal} />
-                    {inputCell(INPUTS[1])}
-                    {inputCell(INPUTS[2])}
-                    <Money value={view.total} strong />
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+                      </div>
+                    ))}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
 
-        <DialogFooter className="items-center gap-2 sm:justify-between">
+          {/* Con la ventana baja (celular acostado) scrollea todo el cuerpo, no solo la tabla. */}
+          <div className="hidden min-h-0 flex-1 overflow-auto rounded-md border md:block [@media(max-height:600px)]:flex-none">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-8" />
+                  <TableHead>Pasador</TableHead>
+                  <TableHead className="whitespace-nowrap text-right">Pase jugadas</TableHead>
+                  <TableHead className="text-right">Borradas</TableHead>
+                  <TableHead className="text-right">Pase</TableHead>
+                  <TableHead className="text-right">Comisión</TableHead>
+                  <TableHead className="text-right">Reclamos</TableHead>
+                  <TableHead className="text-right">Subtotal</TableHead>
+                  <TableHead className="text-right">Cobros</TableHead>
+                  <TableHead className="text-right">Pagos</TableHead>
+                  <TableHead className="text-right">Debe</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((row) => {
+                  const id = row.polla_user_id;
+                  const isChosen = selected.has(id);
+                  const view = preview(row);
+                  const inputCell = (input: (typeof INPUTS)[number]) => (
+                    <TableCell key={input.key} className="text-right">
+                      <span className="block whitespace-nowrap text-xs text-muted-foreground tabular-nums">
+                        Tenía ${fmtMoney(row[input.column])}
+                      </span>
+                      {amountInput(row, input, 'ml-auto')}
+                    </TableCell>
+                  );
+                  return (
+                    <TableRow key={id} className={cn(!isChosen && 'text-muted-foreground')}>
+                      <TableCell>
+                        <Checkbox
+                          checked={isChosen}
+                          onCheckedChange={(checked) => toggle(id, checked === true)}
+                          aria-label={`Liquidar a ${row.user_name}`}
+                          disabled={isPending}
+                        />
+                      </TableCell>
+                      <TableCell className="max-w-[220px]">
+                        <span className="flex items-center gap-1">
+                          <span className="truncate">
+                            {codeOf(row)}
+                            {row.user_name}
+                          </span>
+                          {row.differs && (
+                            <AlertTriangle
+                              className="size-4 shrink-0 text-amber-600"
+                              aria-label="Cambió desde la última liquidación"
+                            />
+                          )}
+                        </span>
+                      </TableCell>
+                      <Money value={view.bets_pass} />
+                      <Money value={view.deleted_pass} />
+                      <Money value={view.pass} />
+                      <Money value={view.cashier_commission} />
+                      {inputCell(INPUTS[0])}
+                      <Money value={view.subtotal} />
+                      {inputCell(INPUTS[1])}
+                      {inputCell(INPUTS[2])}
+                      <Money value={view.total} strong />
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </DialogBody>
+
+        <DialogFooter className="shrink-0 items-center gap-2 sm:justify-between">
           <p className="text-sm">
             Debe de los tildados:{' '}
             <span className="font-semibold tabular-nums">${fmtMoney(owedTotal)}</span>

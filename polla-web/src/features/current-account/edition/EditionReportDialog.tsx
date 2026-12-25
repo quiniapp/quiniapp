@@ -15,6 +15,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -446,13 +447,13 @@ export const EditionReportDialog = ({
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-[95vw] overflow-y-auto sm:max-w-[480px]">
-        <DialogHeader>
-          <DialogTitle>{copy.title}</DialogTitle>
+      <DialogContent mobileFull className="max-h-[90vh] max-w-[95vw] sm:max-w-[480px]">
+        <DialogHeader className="shrink-0">
+          <DialogTitle className="max-md:pr-8">{copy.title}</DialogTitle>
           <DialogDescription>{copy.description}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-4">
+        <DialogBody className="-m-1 flex flex-col gap-4 p-1">
           <ModeToggle<Scope>
             id="edition-report-scope"
             value={scope}
@@ -478,7 +479,7 @@ export const EditionReportDialog = ({
                 <p className="text-sm text-muted-foreground">No hay ediciones en ese rango.</p>
               ) : (
                 <ul
-                  className="max-h-48 overflow-y-auto rounded-md border p-2"
+                  className="max-h-48 shrink-0 overflow-y-auto rounded-md border p-2"
                   aria-label="Ediciones"
                 >
                   {inRange.map((entry) => {
@@ -526,9 +527,9 @@ export const EditionReportDialog = ({
               organizationId={organizationId}
             />
           )}
-        </div>
+        </DialogBody>
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancelar
           </Button>

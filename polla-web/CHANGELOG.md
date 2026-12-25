@@ -4,6 +4,16 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-25 (cuentas corrientes y modales en el celular)
+
+Cambios por debajo de 768px; en desktop las posiciones y anchos no cambian.
+
+- **`components/ui/dialog.tsx`**: todos los modales tienen alto máximo (`100dvh - 2rem`) y scroll. Nueva prop `mobileFull` en `DialogContent` (en celular ocupa toda la pantalla) y componente `DialogBody` para el contenido con scroll propio, con el título y el pie fijos.
+- **Modales de cuenta corriente** (Generar liquidación y sus diferencias, Exportar, reportes de la edición, Movimientos del pasador y del grupo, Liquidar grupo y seleccionados, Gastos del grupo): pantalla completa en celular. Con la ventana baja (celular acostado) scrollea todo el cuerpo y no solo la lista.
+- **Tarjetas en celular** donde había tabla: diferencias al generar la liquidación (viejo y nuevo lado a lado), "Liquidar seleccionados" (con el % editable), liquidaciones de grupo de la edición e historial de grupos. Componente nuevo `components/CardFields.tsx`.
+- **`features/current-account/edition/EditionAccountDetail.tsx`**: a la vista queda "Exportar liquidación" y los otros reportes pasan a "Más acciones" (`components/MoreActions.tsx`, nuevo). La tarjeta del pasador es compacta: nombre y Debe arriba y una línea Pase · Subtotal · Cobros · Pagos (Comisión y Reclamos ya no se muestran en la tarjeta).
+- **`features/users/index.tsx`**: el modal de alta no recorta la lista del buscador de pasadores cuando la ventana es alta.
+
 ### Fixed - 2026-12-15 (errores de tipos del proxy en el build de Vercel)
 
 - **`api/api-proxy.ts`**: `/// <reference types="node" />` al principio. TypeScript 6 ya no incluye `@types/node` por defecto y Vercel compila la función con `tsconfig.json` de la app, que no lo pide: el log de cada build mostraba 13 `TS2591` (`process`, `Buffer`, `node:http`). No cortaban el build ni cambiaban el código generado. Verificado con los diagnósticos del archivo con TypeScript 6.0.3: 13 errores antes, 0 después.
