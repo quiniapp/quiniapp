@@ -4,6 +4,11 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Changed - 2026-12-25 (modales en el celular)
+
+- **`components/ui/dialog.tsx`**: todos los modales tienen alto máximo (`100dvh - 2rem`) y scroll, así ninguno queda fuera de la pantalla con el título y los botones inalcanzables. Nueva prop `mobileFull` en `DialogContent` (por debajo de 768px ocupa toda la pantalla; en desktop sigue centrado) y componente `DialogBody` para el contenido con scroll propio.
+- **`components/modals/custom-modal.tsx`**: props `mobileFull` y `footer`. Con cualquiera de las dos, el título y el pie quedan fijos y solo scrollea el contenido. Sin ellas el marcado no cambia. Ningún modal las usa todavía.
+
 ### Fixed - 2026-12-15 (errores de tipos del proxy en el build de Vercel)
 
 - **`api/api-proxy.ts`**: `/// <reference types="node" />` al principio. TypeScript 6 ya no incluye `@types/node` por defecto y Vercel compila la función con `tsconfig.json` de la app, que no lo pide: el log de cada build mostraba 11 `TS2591` (`process`, `Buffer`, `node:http`). No cortaban el build ni cambiaban el código generado. Verificado con los diagnósticos del archivo con TypeScript 6.0.3: 11 errores antes, 0 después.
