@@ -4,6 +4,18 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-25 (resultado al generar y liquidar)
+
+- **`hooks/mutations/current-account/useBulkUpdateCurrentAccount.ts`** ("Generar liquidaciones"): leía `data.failed`, pero la API responde `data.result.failed`. Al generar bien no avisaba ni cerraba, y las cuentas fallidas no se informaban. Una respuesta sin `result` ahora es un error, no un éxito.
+- **`components/modals/UserCurrentAccountModal.tsx`** ("Liquidar"): se cerraba antes de saber si había guardado, y si fallaba se perdía lo escrito sin aviso. Ahora se cierra al guardar; con un error avisa y queda abierto con los montos.
+- En los dos:
+  - Mientras se envía no se cierra (X, Escape, tocar afuera, Cancelar) ni se editan los campos, y un doble toque envía una sola vez.
+  - Con un error dice "No se pudo confirmar si se guardó. Revisá la cuenta corriente antes de repetir." y vuelve a pedir las cuentas, porque el servidor pudo haber guardado.
+  - Sin conexión falla en el momento (`networkMode: 'always'`); antes el envío quedaba en pausa y salía solo al volver la conexión.
+  - Los avisos los da el hook, así salen aunque se haya cambiado de pantalla. Tests: `src/__tests__/liquidation-save.test.ts`.
+- **`components/modals/GenerateLiquitationModal.tsx`**: en el celular el total del pie se llama "Total actual", porque no cambia con lo que se escribe.
+- **`features/groups/index.tsx`** ("Asignar Usuario"): un nombre de grupo largo y sin espacios ya no ensancha el diálogo.
+
 ### Fixed - 2026-12-25 (detalles de celular en liquidaciones y grupos)
 
 - **`components/modals/GenerateLiquitationModal.tsx`**:
@@ -48,7 +60,7 @@ Cambios por debajo de 768px; en desktop la página se ve igual.
 
 ### Fixed - 2026-12-25 (generar liquidación en el celular)
 
-- **`components/modals/GenerateLiquitationModal.tsx`**: en el celular era una tabla de 12 columnas más alta que la pantalla, con el título y los botones inalcanzables. Ahora ocupa toda la pantalla y por debajo de 768px muestra una tarjeta por cuenta (Reclamos, Cobros y Pagos con campos de 44px y texto de 16px, para que iOS no haga zoom). Los botones quedan fijos abajo, en el celular con el Total general arriba. En desktop sigue la tabla.
+- **`components/modals/GenerateLiquitationModal.tsx`**: en el celular era una tabla de 12 columnas más alta que la pantalla, con el título y los botones inalcanzables. Ahora ocupa toda la pantalla y por debajo de 768px muestra una tarjeta por cuenta (Reclamos, Cobros y Pagos con campos de 44px y texto de 16px, para que iOS no haga zoom). Los botones quedan fijos abajo, en el celular con el total arriba. En desktop sigue la tabla.
   - El botón muestra "Generando…" y se deshabilita mientras se envía o si no hay cuentas.
   - Antes un error no avisaba nada y un fallo parcial mostraba "Calculado correctamente". Ahora avisa en los dos casos y, con cuentas fallidas, el modal queda abierto.
   - Un monto que no es un número se marca y no se envía nada (antes se mandaba 0).
@@ -57,7 +69,7 @@ Cambios por debajo de 768px; en desktop la página se ve igual.
 ### Changed - 2026-12-25 (modales en el celular)
 
 - **`components/ui/dialog.tsx`**: todos los modales tienen alto máximo (`100dvh - 2rem`) y scroll, así ninguno queda fuera de la pantalla con el título y los botones inalcanzables. Nueva prop `mobileFull` en `DialogContent` (por debajo de 768px ocupa toda la pantalla; en desktop sigue centrado) y componente `DialogBody` para el contenido con scroll propio.
-- **`components/modals/custom-modal.tsx`**: props `mobileFull` y `footer`. Con cualquiera de las dos, el título y el pie quedan fijos y solo scrollea el contenido. Sin ellas el marcado no cambia. Ningún modal las usa todavía.
+- **`components/modals/custom-modal.tsx`**: props `mobileFull` y `footer`. Con cualquiera de las dos, el título y el pie quedan fijos y solo scrollea el contenido. Sin ellas el marcado no cambia. Las usan Generar liquidaciones y Liquidar.
 
 ### Fixed - 2026-12-15 (errores de tipos del proxy en el build de Vercel)
 

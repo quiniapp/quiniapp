@@ -14,6 +14,10 @@ export type RawLiquidationInputs = Record<string, Partial<Record<LiquidationInpu
 export const bulkFailedMessage = (count: number) =>
   count === 1 ? 'No se pudo actualizar 1 cuenta' : `No se pudieron actualizar ${count} cuentas`;
 
+/** Aviso de un error al guardar: el servidor pudo haber guardado antes de que se cortara. */
+export const UNCONFIRMED_SAVE_MESSAGE =
+  'No se pudo confirmar si se guardó. Revisá la cuenta corriente antes de repetir.';
+
 /** Vacío es 0. */
 export const isInvalidAmount = (text: string) => !Number.isFinite(Number(text));
 

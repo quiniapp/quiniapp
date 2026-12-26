@@ -500,7 +500,8 @@ const UserGroupsContent = () => {
         <DialogContent mobileFull className="max-w-2xl max-h-[90vh] md:grid md:overflow-auto">
           <DialogHeader className="max-md:pr-8">
             <DialogTitle>Asignar Usuario al Grupo</DialogTitle>
-            <DialogDescription>
+            {/* Un nombre de grupo largo y sin espacios baja de renglón y no ensancha el diálogo */}
+            <DialogDescription className="[overflow-wrap:anywhere]">
               Selecciona un usuario para asignar al grupo <strong>{selectedGroup?.name}</strong>. El
               usuario pasara a ver solo los datos de este grupo.
             </DialogDescription>

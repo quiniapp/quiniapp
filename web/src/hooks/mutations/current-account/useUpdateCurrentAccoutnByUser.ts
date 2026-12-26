@@ -1,7 +1,14 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  QueryClient,
+  UseMutationOptions,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
+import toast from 'react-hot-toast';
 import { BACKEND_ROUTES } from '../../../../routes/routes.ts';
 import { IUpdateCurrentAccountEntity } from '@helper/request/current_account.request.ts';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
+import { UNCONFIRMED_SAVE_MESSAGE } from '@/lib/liquidationInputs';
 
 type UpdateVars = {
   date: string;
@@ -36,14 +43,21 @@ const updateCurrentAccountByUser = async ({
   }
 };
 
-export const useUpdateCurrentAcoountByUser = () => {
-  const queryClient = useQueryClient();
+export const updateByUserOptions = (
+  queryClient: QueryClient
+): UseMutationOptions<void, Error, UpdateVars> => ({
+  mutationKey: ['updateCurrentAccountByUser'],
+  mutationFn: updateCurrentAccountByUser,
+  // Sin conexión falla en el momento; por defecto quedaría en pausa y se enviaría solo al volver
+  networkMode: 'always',
+  onError: () => {
+    toast.error(UNCONFIRMED_SAVE_MESSAGE);
+  },
+  // También con error: el servidor pudo haber guardado
+  onSettled: () => {
+    queryClient.invalidateQueries({ queryKey: ['getCurrentAccount'] });
+  },
+});
 
-  return useMutation({
-    mutationKey: ['updateCurrentAccountByUser'],
-    mutationFn: updateCurrentAccountByUser,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['getCurrentAccount'] });
-    },
-  });
-};
+export const useUpdateCurrentAcoountByUser = () =>
+  useMutation(updateByUserOptions(useQueryClient()));

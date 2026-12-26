@@ -15,7 +15,7 @@ import { IconButton } from '../button/IconButton';
 import Modal from './custom-modal';
 import { useSearchParams } from 'react-router-dom';
 import { useGetCurrentAccount } from '@/hooks/fetchs/current-account/useGetCurrentAccount';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Input } from '../ui/input';
 import { useBulkUpdateCurrentAccount } from '@/hooks/mutations/current-account/useBulkUpdateCurrentAccount';
 import dayjs from 'dayjs';
@@ -29,7 +29,6 @@ import {
   LiquidationInputKey,
   RawLiquidationInputs,
   buildLiquidationPayload,
-  bulkFailedMessage,
   isInvalidAmount,
 } from '@/lib/liquidationInputs';
 import { currency } from '@/lib/currency';
@@ -59,13 +58,15 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
     groupId
   );
   const { mutate, isPending: isGenerating } = useBulkUpdateCurrentAccount();
+  // `isGenerating` llega recién en el render siguiente: el ref frena un segundo toque inmediato
+  const sending = useRef(false);
   const isMobile = useIsMobile();
 
   const date = data?.[0]?.date;
   const loading = isLoading || isPending;
 
   const handleGenerate = () => {
-    if (isGenerating) return;
+    if (sending.current) return;
     const { payload, invalid } = buildLiquidationPayload(inputs);
     if (invalid.length > 0) {
       const names = data
@@ -75,6 +76,7 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
       toast.error(`Monto inválido en: ${names}`);
       return;
     }
+    sending.current = true;
     mutate(
       {
         updateCurrentAccount: payload,
@@ -83,19 +85,20 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
         leaveInSubtotal: calcLeave && leaveInSubtotal,
       },
       {
+        // Con cuentas fallidas o un error queda abierto; los avisos los da el hook
         onSuccess: ({ failed }) => {
-          if (failed.length > 0) {
-            toast.error(bulkFailedMessage(failed.length));
-            return;
-          }
-          toast.success('Calculado correctamente');
-          onClose();
+          if (failed.length === 0) onClose();
         },
-        onError: () => {
-          toast.error('No se pudieron generar las liquidaciones');
+        onSettled: () => {
+          sending.current = false;
         },
       }
     );
+  };
+
+  /** Mientras envía no se cierra: se perdería el resultado. */
+  const handleClose = () => {
+    if (!isGenerating) onClose();
   };
 
   const totals = useMemo(() => {
@@ -140,6 +143,7 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
       <Input
         className={cn('text-white', className)}
         type="number"
+        disabled={isGenerating}
         aria-label={`${label} de ${account.user_name}`}
         aria-invalid={isInvalidAmount(text) || undefined}
         value={text === BAD_INPUT ? '' : text}
@@ -163,14 +167,15 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
     <Modal
       title={`Generar liquidaciones${date ? ` del día ${dayjs(date).format('DD-MM-YYYY')}` : ''}`}
       isOpen
-      onClose={onClose}
+      onClose={handleClose}
       mobileFull
       className="items-center md:!max-w-[980px] w-full m-auto bg-[#060813] md:pt-[36px]"
       footer={
         <FlexCol className="w-full gap-2 md:px-7">
           {!!data?.length && (
             <Flex className="justify-between font-semibold tabular-nums md:hidden">
-              <span>Total</span>
+              {/* "actual": no cambia con lo que se escribe */}
+              <span>Total actual</span>
               <span>{currency.format(totals?.total || 0)}</span>
             </Flex>
           )}
@@ -185,7 +190,8 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
             <IconButton
               label="Cancelar"
               variant="destructive"
-              onClick={onClose}
+              onClick={handleClose}
+              disabled={isGenerating}
               className="w-full max-md:h-11"
             />
           </Flex>
@@ -197,21 +203,22 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
           <Flex
             className="gap-1 sm:gap-3 cursor-pointer max-md:min-h-11 max-md:items-center"
             onClick={() => {
+              if (isGenerating) return;
               setCalcLeave((prev) => {
                 if (prev) setLeaveInSubtotal(false);
                 return !prev;
               });
             }}
           >
-            <Checkbox checked={calcLeave} />
+            <Checkbox checked={calcLeave} disabled={isGenerating} />
             <Label>Liquidar todos los dejes</Label>
           </Flex>
           {calcLeave && (
             <Flex
               className="gap-1 sm:gap-3 ml-4 cursor-pointer max-md:min-h-11 max-md:items-center"
-              onClick={() => setLeaveInSubtotal((v) => !v)}
+              onClick={() => !isGenerating && setLeaveInSubtotal((v) => !v)}
             >
-              <Checkbox checked={leaveInSubtotal} />
+              <Checkbox checked={leaveInSubtotal} disabled={isGenerating} />
               <Label className="text-white/80 text-sm">Descontar del subtotal</Label>
             </Flex>
           )}

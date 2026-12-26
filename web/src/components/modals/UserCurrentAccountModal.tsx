@@ -19,7 +19,7 @@ import { betPlaceDictionary } from '@helper/functions/betPlaceDictionary';
 import { useUpdateCurrentAcoountByUser } from '@/hooks/mutations/current-account/useUpdateCurrentAccoutnByUser';
 import { Checkbox } from '../ui/checkbox';
 import { Label } from '../ui/label';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useGetUserByNumber } from '@/hooks/fetchs/users/useUsersByNumber';
 import { useIsMobile } from '@/hooks/use-mobile';
 
@@ -78,16 +78,32 @@ const UserLiquidationDialog = ({
     date: currentAccount?.date,
   });
 
-  const { mutate } = useUpdateCurrentAcoountByUser();
+  const { mutate, isPending } = useUpdateCurrentAcoountByUser();
+  // `isPending` llega recién en el render siguiente: el ref frena un segundo toque inmediato
+  const sending = useRef(false);
   const onSubmit = (values: ICurrentAccountEntityFront) => {
-    mutate({
-      date: currentAccount?.date ?? '',
-      current_account_id: currentAccount?.current_account_id ?? '',
-      updateCurrentAccount: values,
-      leave: calcLeave,
-      leaveInSubtotal: calcLeave && leaveInSubtotal,
-    });
-    onClose();
+    if (sending.current) return;
+    sending.current = true;
+    mutate(
+      {
+        date: currentAccount?.date ?? '',
+        current_account_id: currentAccount?.current_account_id ?? '',
+        updateCurrentAccount: values,
+        leave: calcLeave,
+        leaveInSubtotal: calcLeave && leaveInSubtotal,
+      },
+      {
+        // Con error queda abierto, con lo escrito; el aviso lo da el hook
+        onSuccess: onClose,
+        onSettled: () => {
+          sending.current = false;
+        },
+      }
+    );
+  };
+  /** Mientras envía no se cierra: si falla, se perdería lo escrito. */
+  const handleClose = () => {
+    if (!isPending) onClose();
   };
   const handleCalcLeave = (enable: boolean) => {
     if (enable) {
@@ -104,16 +120,18 @@ const UserLiquidationDialog = ({
   const actions = (
     <Flex className="justify-center gap-2 md:mt-6 flex-col sm:flex-row w-full md:px-4">
       <IconButton
-        label="Generar Liquidación"
+        label={isPending ? 'Generando…' : 'Generar Liquidación'}
         type="submit"
         form={FORM_ID}
         variant="success"
+        disabled={isPending}
         className="w-full uppercase max-md:min-h-11"
       />
       <IconButton
         label="Cancelar"
         type="button"
-        onClick={onClose}
+        onClick={handleClose}
+        disabled={isPending}
         variant="destructive"
         className="w-full max-md:min-h-11"
       />
@@ -124,7 +142,7 @@ const UserLiquidationDialog = ({
     <Modal
       title={`Liquidar ${currentAccount?.user_name}-${currentAccount?.user_number} del día ${dayjs(currentAccount?.date).format('DD-MM-YYYY')}`}
       isOpen
-      onClose={onClose}
+      onClose={handleClose}
       mobileFull
       footer={isMobile ? actions : undefined}
       // md: en desktop scrollea el modal entero (el cuerpo no tiene scroll propio)
@@ -134,10 +152,13 @@ const UserLiquidationDialog = ({
         {/* md:w-fit: en desktop el form mide lo que su contenido, centrado */}
         <form
           id={FORM_ID}
-          onSubmit={handleSubmit(onSubmit)}
+          onSubmit={(e) => void handleSubmit(onSubmit)(e)}
           className="w-full md:mx-auto md:w-fit md:max-w-full"
         >
-          <div className="max-md:grid max-md:grid-cols-2 max-md:items-end max-md:gap-x-2 md:flex md:justify-center md:gap-3 max-md:[&_input]:h-11 max-md:[&_input]:text-base">
+          <fieldset
+            disabled={isPending}
+            className="min-w-0 max-md:grid max-md:grid-cols-2 max-md:items-end max-md:gap-x-2 md:flex md:justify-center md:gap-3 max-md:[&_input]:h-11 max-md:[&_input]:text-base"
+          >
             <FlexCol className="items-between pt-2 max-md:contents [&>div]:max-md:flex-col [&>div]:max-md:items-stretch">
               <LabelInputForm<ICurrentAccountEntityFront> name="pass" label="Pase" type="number" />
               <LabelInputForm<ICurrentAccountEntityFront>
@@ -225,7 +246,7 @@ const UserLiquidationDialog = ({
               )}
               <LabelInputForm<ICurrentAccountEntityFront> name="leave" label="Deje" type="number" />
             </FlexCol>
-          </div>
+          </fieldset>
 
           <Flex className="gap-1 md:gap-3 flex-col md:flex-row mt-2">
             <FlexCol className="flex-1 min-w-0">
