@@ -8,6 +8,8 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 - **Exportar liquidación** (pasadores por edición y por días) y **Exportar liquidaciones** (grupos): el botón muestra `Preparando 3 de 23…` mientras arma los archivos (con uno solo queda `Exportando…`) y lo anuncia a los lectores de pantalla. Al terminar avisa `Liquidaciones compartidas` o `ZIP descargado: buscalo en Descargas`.
 - Cancelar la hoja de compartir del ZIP ya no cierra el diálogo: queda con lo elegido y el botón `Compartir`, como ya pasaba con las imágenes.
+- Mientras exporta no se cambia la selección (tildes, grupo, alcance, fechas, ediciones) ni se cierra el diálogo. `Compartir` no reenvía archivos de una selección anterior, y si la pantalla se cierra a mitad (botón atrás) no se comparte ni se avisa (`functions/current-account/deliveryGuard.ts`).
+- El ZIP que se baja solo al liquidar grupos también avisa `Liquidaciones compartidas` o `ZIP descargado: buscalo en Descargas`.
 - **`functions/printPdf.ts`** (`shareFile`, `sharePdf`): devuelven `'shared' | 'downloaded' | 'cancelled'`; `text` es opcional. Las liquidaciones se comparten sin texto (en iOS WhatsApp descartaba el archivo).
 - **`functions/current-account/liquidationDelivery.ts`** (`deliverLiquidation`): `'done'` pasa a `'shared'` o `'downloaded'`. `prepareLiquidationSlips` y `prepareGroupLiquidations` suman `onProgress`, y `useLiquidationDelivery` suma `progress`. Tests: `__tests__/current-account/liquidation-delivery.test.ts`.
 

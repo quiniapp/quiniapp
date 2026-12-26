@@ -147,6 +147,7 @@ export const CashierPickDialog = <T,>({
             <Select
               value={groupFilter || 'all'}
               onValueChange={(value) => setGroupFilter(value === 'all' ? '' : value)}
+              disabled={busy}
             >
               <SelectTrigger className="w-full" aria-label="Grupo">
                 <SelectValue placeholder="Todos los grupos" />
@@ -168,6 +169,7 @@ export const CashierPickDialog = <T,>({
               id="pick-all"
               checked={allSelected}
               onCheckedChange={(checked) => toggleAll(checked === true)}
+              disabled={busy}
             />
             <Label htmlFor="pick-all" className="cursor-pointer py-1">
               Seleccionar todos ({chosen.length} de {visible.length})
@@ -195,6 +197,7 @@ export const CashierPickDialog = <T,>({
                     id={`pick-${id}`}
                     checked={selected.has(id)}
                     onCheckedChange={(checked) => toggle(id, checked === true)}
+                    disabled={busy}
                   />
                   <Label
                     htmlFor={`pick-${id}`}

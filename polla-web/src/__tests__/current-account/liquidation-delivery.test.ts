@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDeliveryGuard } from '@/functions/current-account/deliveryGuard';
 import { prepareGroupLiquidations } from '@/functions/current-account/groupLiquidationPDF';
 import {
   type PreparedLiquidation,
@@ -152,6 +153,79 @@ describe('sharePdf (los otros llamadores de shareFile)', () => {
     await expect(sharePdf(new Blob(['%PDF']), 'tickets.pdf', 'Tickets')).resolves.toBe('shared');
 
     expect(shared().text).toBe('Tickets');
+  });
+});
+
+describe('createDeliveryGuard: lo preparado sigue vigente', () => {
+  const files = prepared('pdf', 1);
+
+  it('cancelar deja lo preparado para tocar Compartir', () => {
+    const ticket = createDeliveryGuard().start()!;
+
+    expect(ticket.settle('cancelled', files)).toEqual({
+      delivered: false,
+      message: null,
+      pending: files,
+    });
+  });
+
+  it('si cambió lo que se exporta mientras preparaba, cancelar no deja nada', () => {
+    const guard = createDeliveryGuard();
+    const ticket = guard.start()!;
+    guard.invalidate();
+
+    expect(ticket.settle('cancelled', files).pending).toBeNull();
+    expect(ticket.settle('blocked', files).pending).toBeNull();
+  });
+
+  it('un cambio anterior no afecta a la exportación que sigue', () => {
+    const guard = createDeliveryGuard();
+    guard.invalidate();
+
+    expect(guard.start()!.settle('blocked', files).pending).toBe(files);
+  });
+
+  it('lo entregado se avisa y no queda pendiente', () => {
+    expect(createDeliveryGuard().start()!.settle('shared', files)).toEqual({
+      delivered: true,
+      message: 'Liquidaciones compartidas',
+      pending: null,
+    });
+  });
+
+  it('no arranca otra mientras hay una en curso', () => {
+    const guard = createDeliveryGuard();
+    guard.start();
+
+    expect(guard.start()).toBeNull();
+    guard.finish();
+    expect(guard.start()).not.toBeNull();
+  });
+
+  it('cerrado a mitad: no avisa, no deja nada y no arranca otra', () => {
+    const guard = createDeliveryGuard();
+    const ticket = guard.start()!;
+    guard.setMounted(false);
+
+    expect(ticket.isAbandoned()).toBe(true);
+    expect(ticket.settle('shared', files)).toEqual({
+      delivered: false,
+      message: null,
+      pending: null,
+    });
+    guard.finish();
+    expect(guard.start()).toBeNull();
+  });
+
+  it('abandonado antes de compartir: ni hoja ni descarga', async () => {
+    for (const format of ['pdf', 'image'] as const) {
+      await expect(
+        deliverLiquidation(prepared(format, 3), { isAbandoned: () => true })
+      ).resolves.toBe('cancelled');
+    }
+
+    expect(share).not.toHaveBeenCalled();
+    expect(downloads).toEqual([]);
   });
 });
 

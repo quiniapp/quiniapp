@@ -445,8 +445,11 @@ export const EditionReportDialog = ({
     );
   }
 
+  /** Mientras se genera no se cambia lo que se exporta ni se cierra. */
+  const working = printing || delivery.busy;
+
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
+    <Dialog open onOpenChange={(next) => !next && !working && onClose()}>
       <DialogContent mobileFull className="max-h-[90vh] max-w-[95vw] sm:max-w-[480px]">
         <DialogHeader className="shrink-0">
           <DialogTitle className="max-md:pr-8">{copy.title}</DialogTitle>
@@ -459,21 +462,32 @@ export const EditionReportDialog = ({
             value={scope}
             onChange={setScope}
             options={SCOPE_OPTIONS}
+            disabled={working}
           />
           {kind === 'liquidation' && (
-            <LiquidationFormatToggle
-              value={format}
-              onChange={setFormat}
-              disabled={printing || delivery.busy}
-            />
+            <LiquidationFormatToggle value={format} onChange={setFormat} disabled={working} />
           )}
-          {hasGroup && <GroupSelect groups={groups} value={groupId} onChange={setGroupId} />}
+          {hasGroup && (
+            <GroupSelect groups={groups} value={groupId} onChange={setGroupId} disabled={working} />
+          )}
 
           {many ? (
             <>
               <div className="grid grid-cols-2 gap-3">
-                <DateField id="edition-report-from" label="Desde" value={from} onChange={setFrom} />
-                <DateField id="edition-report-to" label="Hasta" value={to} onChange={setTo} />
+                <DateField
+                  id="edition-report-from"
+                  label="Desde"
+                  value={from}
+                  onChange={setFrom}
+                  disabled={working}
+                />
+                <DateField
+                  id="edition-report-to"
+                  label="Hasta"
+                  value={to}
+                  onChange={setTo}
+                  disabled={working}
+                />
               </div>
               {inRange.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No hay ediciones en ese rango.</p>
@@ -490,6 +504,7 @@ export const EditionReportDialog = ({
                           id={`edition-pick-${id}`}
                           checked={!unchecked.has(id)}
                           onCheckedChange={(on) => toggle(id, on === true)}
+                          disabled={working}
                         />
                         <Label
                           htmlFor={`edition-pick-${id}`}
@@ -530,15 +545,15 @@ export const EditionReportDialog = ({
         </DialogBody>
 
         <DialogFooter className="shrink-0">
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={working}>
             Cancelar
           </Button>
           <Button
             type="button"
             onClick={delivery.pending ? handleShare : handlePrint}
-            disabled={printing || delivery.busy}
+            disabled={working}
           >
-            {printing || delivery.busy
+            {working
               ? preparingLabel(delivery.progress, 'Generando…')
               : delivery.pending
                 ? 'Compartir'

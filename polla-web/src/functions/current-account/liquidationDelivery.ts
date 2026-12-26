@@ -37,7 +37,7 @@ export interface PreparingProgress {
 export const preparingLabel = (progress: PreparingProgress | null, fallback: string) =>
   progress && progress.total > 1 ? `Preparando ${progress.done} de ${progress.total}…` : fallback;
 
-const shareZip = async ({ files, zipName }: PreparedLiquidation) => {
+const shareZip = async ({ files, zipName }: PreparedLiquidation, isAbandoned?: () => boolean) => {
   const zip = await zipFiles(
     await Promise.all(
       files.map(async ({ path, blob }) => ({
@@ -46,6 +46,8 @@ const shareZip = async ({ files, zipName }: PreparedLiquidation) => {
       }))
     )
   );
+  // Armar el ZIP tarda: la pantalla pudo cerrarse mientras tanto.
+  if (isAbandoned?.()) return 'cancelled';
   return shareFile(zip, zipName, undefined, 'application/zip');
 };
 
@@ -54,11 +56,13 @@ const shareZip = async ({ files, zipName }: PreparedLiquidation) => {
  * exige si pasó mucho desde el toque original): hay que reintentar con
  * `deliverLiquidation` sin preparar de nuevo. Con `retry` (ya es un toque nuevo) un
  * segundo bloqueo es definitivo: se entrega el ZIP en vez de volver a `blocked`.
+ * Si `isAbandoned` (se cerró la pantalla) no abre la hoja ni descarga.
  */
 export const deliverLiquidation = async (
   prepared: PreparedLiquidation,
-  { retry = false }: { retry?: boolean } = {}
+  { retry = false, isAbandoned }: { retry?: boolean; isAbandoned?: () => boolean } = {}
 ): Promise<DeliveryResult> => {
+  if (isAbandoned?.()) return 'cancelled';
   if (prepared.format === 'image' && isMobileDevice()) {
     const names = looseFileNames(prepared.files.map((f) => f.path));
     const files = prepared.files.map((f, i) => new File([f.blob], names[i], { type: 'image/png' }));
@@ -69,5 +73,5 @@ export const deliverLiquidation = async (
       if (result === 'cancelled' || result === 'shared') return result;
     }
   }
-  return shareZip(prepared);
+  return shareZip(prepared, isAbandoned);
 };

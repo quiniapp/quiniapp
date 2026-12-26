@@ -71,15 +71,17 @@ export const GroupSelect = ({
   groups,
   value,
   onChange,
+  disabled,
 }: {
   groups: IPollaGroupEntityFront[];
   value: string;
   onChange: (value: string) => void;
+  disabled?: boolean;
 }) =>
   groups.length > 0 ? (
     <div className="flex flex-col gap-1">
       <Label>Grupo</Label>
-      <Select value={value} onValueChange={onChange}>
+      <Select value={value} onValueChange={onChange} disabled={disabled}>
         <SelectTrigger>
           <SelectValue placeholder="Todos los grupos" />
         </SelectTrigger>
@@ -100,15 +102,23 @@ export const DateField = ({
   label,
   value,
   onChange,
+  disabled,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
+  disabled?: boolean;
 }) => (
   <div className="flex flex-col gap-1">
     <Label htmlFor={id}>{label}</Label>
-    <DateInput id={id} value={value} max={todayIso()} onValueChange={onChange} />
+    <DateInput
+      id={id}
+      value={value}
+      max={todayIso()}
+      onValueChange={onChange}
+      disabled={disabled}
+    />
   </div>
 );
 

@@ -68,6 +68,7 @@ import {
 import {
   type LiquidationFormat,
   deliverLiquidation,
+  deliveryMessage,
 } from '@/functions/current-account/liquidationDelivery';
 import {
   groupAccountOutdated,
@@ -278,10 +279,15 @@ const prepareZip = async (
   });
 };
 
-/** Baja el ZIP con un PDF por grupo (al liquidar no hay selector de formato). */
+/**
+ * Baja el ZIP con un PDF por grupo (al liquidar no hay selector de formato) y
+ * avisa lo entregado: acá no hay `useLiquidationDelivery`.
+ */
 const exportZip = async (accounts: IPollaGroupEditionAccountEntity[], ctx: SheetsContext) => {
   const prepared = await prepareZip(accounts, ctx, 'pdf');
-  if (prepared) await deliverLiquidation(prepared);
+  if (!prepared) return;
+  const message = deliveryMessage(await deliverLiquidation(prepared));
+  if (message) toast.success(message);
 };
 
 /** Exporta tras liquidar: si falla, avisa (la liquidación ya quedó guardada). */
