@@ -174,7 +174,8 @@ const ReorderLotteriesModal = ({ isOpen, onClose, lotteries }: ReorderLotteriesM
       onClose={handleClose}
       className="flex flex-col items-center !max-w-[90vw] sm:!max-w-[600px] w-full m-auto bg-[#060813] pt-4 sm:pt-6"
     >
-      <FlexCol className="w-full px-4 gap-4">
+      {/* Sin px en celular: con él las filas no entran y el diálogo se corre hacia los costados */}
+      <FlexCol className="w-full sm:px-4 gap-4">
         <p className="text-sm text-muted-foreground text-center">
           Arrastra las loterías para cambiar su orden
         </p>

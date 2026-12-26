@@ -229,6 +229,7 @@ const PrintSubtotalsModal = ({
                     type="button"
                     variant="ghost"
                     size="sm"
+                    className="max-md:min-w-11"
                     onClick={() => handleDeleteExpense(exp)}
                   >
                     <XIcon className="h-4 w-4" />

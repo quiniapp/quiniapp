@@ -19,6 +19,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { USER_TYPE } from '@helper/types/user.type';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { currency } from '@/lib/currency';
 
 // TODO: Mejoras en liquidación de cuenta corriente
 // 1. Agregar botón "Descargar" junto al botón "Liquidar" individual
@@ -36,12 +37,6 @@ interface CurrentAccountTableProps {
   isLoading: boolean;
   isPending: boolean;
 }
-
-const currency = new Intl.NumberFormat('es-AR', {
-  style: 'currency',
-  currency: 'ARS',
-  maximumFractionDigits: 2,
-});
 
 const PAGE_SIZE = 30; // ⬅️ fácil de ajustar
 

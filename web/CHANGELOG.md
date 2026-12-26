@@ -4,6 +4,19 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-25 (detalles de celular en liquidaciones y grupos)
+
+- **`components/modals/GenerateLiquitationModal.tsx`**:
+  - En la tabla de desktop, un nombre largo baja de renglón (tope de 160px) y ya no deja Pagos, Total, Arrastre y Deje fuera de la vista. Con nombres cortos la tabla no cambia.
+  - En el celular, "Liquidar todos los dejes" y "Descontar del subtotal" tienen 44px de alto.
+  - Si falla la consulta de cuentas dice "No se pudieron cargar las cuentas" en vez de "No hay cuentas para liquidar".
+  - Con una sola cuenta fallida: "No se pudo actualizar 1 cuenta".
+- **Montos** en las tarjetas y el Total del celular de Generar, y en la lista de Exportar (también en desktop): mismo formato que la cuenta corriente (`$ 11.720.048,00`, `-$ 845.210,00`). El formateador pasó a **`lib/currency.ts`** (nuevo). Test: `src/__tests__/currency.test.ts`.
+- **`components/ui/dialog.tsx`**: en el celular la X de cerrar tiene un área táctil de 44×44, sin mover el ícono. En "Nueva Organización" (`features/organizations/index.tsx`) el encabezado gana margen para que el título no quede debajo.
+- **`components/modals/ReorderLotteriesModal.tsx`**: a 360 y 390px el diálogo se corría unos píxeles hacia los costados.
+- **`features/groups/index.tsx`**: "Asignar Usuario" no entraba en el celular y "Cerrar" quedaba fuera de la pantalla. Ahora ocupa toda la pantalla y scrollea solo la lista.
+- **`PrintTotalsModal`, `PrintSubtotalsModal`**: en el celular, la X que borra un gasto tiene 44px de ancho.
+
 ### Added - 2026-12-25 (liquidaciones en imagen y avance del exporte)
 
 - **`features/current-account/dialogs/ExportLiquidationsDialog.tsx`**: selector `Formato: PDF | Imagen` (PDF por defecto). El botón dice `Exportar 3 imágenes` / `Exportar 3 PDFs` y, mientras exporta, `Preparando 3 de 23…` (cuenta pasadores; se anuncia a lectores de pantalla) con el botón y el selector deshabilitados. En ventanas de poca altura (teléfono apaisado) scrollea el diálogo entero; antes quedaban cosas recortadas.

@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/table';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -192,9 +193,7 @@ const UserGroupsContent = () => {
       <Box className="grid place-items-center h-full">
         <div className="text-center">
           <h2 className="text-2xl font-bold mb-2">Acceso Denegado</h2>
-          <p className="text-muted-foreground">
-            No tienes permisos para ver esta página.
-          </p>
+          <p className="text-muted-foreground">No tienes permisos para ver esta página.</p>
         </div>
       </Box>
     );
@@ -314,7 +313,8 @@ const UserGroupsContent = () => {
             {selectedGroup ? (
               <div className="space-y-4">
                 <p className="text-sm text-muted-foreground">
-                  Grupo: <strong>{selectedGroup.name}</strong> - Los usuarios asignados solo verán datos de este grupo.
+                  Grupo: <strong>{selectedGroup.name}</strong> - Los usuarios asignados solo verán
+                  datos de este grupo.
                 </p>
                 <div className="border border-dark-lighter rounded-lg overflow-x-auto w-full">
                   <Table className="min-w-[300px]">
@@ -323,7 +323,9 @@ const UserGroupsContent = () => {
                         <TableHead className="text-white">Número</TableHead>
                         <TableHead className="text-white">Nombre</TableHead>
                         <TableHead className="text-white">Tipo</TableHead>
-                        {canManage && <TableHead className="text-white text-right">Acciones</TableHead>}
+                        {canManage && (
+                          <TableHead className="text-white text-right">Acciones</TableHead>
+                        )}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -337,8 +339,12 @@ const UserGroupsContent = () => {
                         groupUsers.map((user) => (
                           <TableRow key={user.user_id} className="hover:bg-dark-lighter/50">
                             <TableCell>{user.number ?? '-'}</TableCell>
-                            <TableCell className="font-medium">{user.name} {user.last_name}</TableCell>
-                            <TableCell>{userTypeDictionary[user.user_type] ?? user.user_type}</TableCell>
+                            <TableCell className="font-medium">
+                              {user.name} {user.last_name}
+                            </TableCell>
+                            <TableCell>
+                              {userTypeDictionary[user.user_type] ?? user.user_type}
+                            </TableCell>
                             {canManage && (
                               <TableCell className="text-right">
                                 <Button
@@ -380,8 +386,8 @@ const UserGroupsContent = () => {
           <DialogHeader>
             <DialogTitle>Nuevo Grupo</DialogTitle>
             <DialogDescription>
-              Crea un nuevo grupo (sub-organización). El grupo heredará la configuración de
-              loterías y horarios.
+              Crea un nuevo grupo (sub-organización). El grupo heredará la configuración de loterías
+              y horarios.
             </DialogDescription>
           </DialogHeader>
 
@@ -440,10 +446,17 @@ const UserGroupsContent = () => {
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditDialogOpen(false)} disabled={updateGroupMutation.isPending}>
+            <Button
+              variant="outline"
+              onClick={() => setIsEditDialogOpen(false)}
+              disabled={updateGroupMutation.isPending}
+            >
               Cancelar
             </Button>
-            <Button onClick={handleConfirmEdit} disabled={!editName.trim() || updateGroupMutation.isPending}>
+            <Button
+              onClick={handleConfirmEdit}
+              disabled={!editName.trim() || updateGroupMutation.isPending}
+            >
               {updateGroupMutation.isPending ? 'Guardando...' : 'Guardar'}
             </Button>
           </DialogFooter>
@@ -457,15 +470,23 @@ const UserGroupsContent = () => {
             <DialogTitle>Eliminar Grupo</DialogTitle>
             <DialogDescription>
               ¿Estás seguro de que deseas eliminar el grupo <strong>{groupToDelete?.name}</strong>?
-              Los usuarios del grupo volverán a pertenecer a la organización.
-              Esta acción no se puede deshacer.
+              Los usuarios del grupo volverán a pertenecer a la organización. Esta acción no se
+              puede deshacer.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)} disabled={deleteGroupMutation.isPending}>
+            <Button
+              variant="outline"
+              onClick={() => setIsDeleteDialogOpen(false)}
+              disabled={deleteGroupMutation.isPending}
+            >
               Cancelar
             </Button>
-            <Button variant="destructive" onClick={handleConfirmDelete} disabled={deleteGroupMutation.isPending}>
+            <Button
+              variant="destructive"
+              onClick={handleConfirmDelete}
+              disabled={deleteGroupMutation.isPending}
+            >
               {deleteGroupMutation.isPending ? 'Eliminando...' : 'Eliminar'}
             </Button>
           </DialogFooter>
@@ -474,21 +495,19 @@ const UserGroupsContent = () => {
 
       {/* Dialog Asignar Usuario */}
       <Dialog open={isAssignDialogOpen} onOpenChange={setIsAssignDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+        {/* En celular, pantalla completa y scrollea solo la lista; `md:` repone el diálogo de siempre */}
+        <DialogContent mobileFull className="max-w-2xl max-h-[90vh] md:grid md:overflow-y-auto">
+          <DialogHeader className="max-md:pr-8">
             <DialogTitle>Asignar Usuario al Grupo</DialogTitle>
             <DialogDescription>
-              Selecciona un usuario para asignar al grupo{' '}
-              <strong>{selectedGroup?.name}</strong>. El usuario pasara a ver
-              solo los datos de este grupo.
+              Selecciona un usuario para asignar al grupo <strong>{selectedGroup?.name}</strong>. El
+              usuario pasara a ver solo los datos de este grupo.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4">
+          <DialogBody className="space-y-4 md:min-h-[auto] md:overflow-visible">
             {isLoadingUsers ? (
-              <div className="text-center py-8 text-muted-foreground">
-                Cargando usuarios...
-              </div>
+              <div className="text-center py-8 text-muted-foreground">Cargando usuarios...</div>
             ) : assignableUsers && assignableUsers.length > 0 ? (
               <Table>
                 <TableHeader className="bg-dark-light">
@@ -503,12 +522,15 @@ const UserGroupsContent = () => {
                   {assignableUsers.map((user) => (
                     <TableRow key={user.user_id} className="hover:bg-dark-lighter/50">
                       <TableCell>{user.number ?? '-'}</TableCell>
-                      <TableCell>{user.name}</TableCell>
+                      <TableCell className="max-md:whitespace-normal max-md:[overflow-wrap:anywhere]">
+                        {user.name}
+                      </TableCell>
                       <TableCell>{userTypeDictionary[user.user_type] ?? user.user_type}</TableCell>
                       <TableCell className="text-right">
                         <Button
                           variant="outline"
                           size="sm"
+                          className="max-md:min-h-11"
                           onClick={() => handleAssignUser(user)}
                           disabled={assignUserMutation.isPending}
                         >
@@ -524,10 +546,14 @@ const UserGroupsContent = () => {
                 No hay usuarios disponibles para asignar
               </div>
             )}
-          </div>
+          </DialogBody>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAssignDialogOpen(false)}>
+            <Button
+              variant="outline"
+              className="max-md:min-h-11"
+              onClick={() => setIsAssignDialogOpen(false)}
+            >
               Cerrar
             </Button>
           </DialogFooter>

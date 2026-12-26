@@ -21,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { money } from '@/functions/pdf-shared';
+import { currency } from '@/lib/currency';
 import { NO_GROUP, filterByGroup, pickedVisible } from '@/lib/cashierPick';
 import { exportButtonLabel, hasAccountMovement } from '@/lib/liquidationSlip';
 import type { LiquidationFormat } from '@/lib/liquidationZip';
@@ -208,7 +208,7 @@ const ExportLiquidationsDialog = ({
                         moved ? 'shrink-0 tabular-nums' : 'shrink-0 text-xs text-muted-foreground'
                       }
                     >
-                      {moved ? `$${money(Number(account.total ?? 0))}` : 'Sin movimiento'}
+                      {moved ? currency.format(Number(account.total) || 0) : 'Sin movimiento'}
                     </span>
                   </Label>
                 </li>

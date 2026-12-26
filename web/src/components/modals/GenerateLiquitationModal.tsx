@@ -29,8 +29,10 @@ import {
   LiquidationInputKey,
   RawLiquidationInputs,
   buildLiquidationPayload,
+  bulkFailedMessage,
   isInvalidAmount,
 } from '@/lib/liquidationInputs';
+import { currency } from '@/lib/currency';
 
 interface GenerateLiquitationModalProps {
   isOpen: boolean;
@@ -52,7 +54,10 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
   const [inputs, setInputs] = useState<RawLiquidationInputs>({});
   const [searchParams] = useSearchParams();
   const groupId = useCurrentAccountGroupId();
-  const { data, isLoading, isPending } = useGetCurrentAccount(searchParams.get('date'), groupId);
+  const { data, isLoading, isPending, isError } = useGetCurrentAccount(
+    searchParams.get('date'),
+    groupId
+  );
   const { mutate, isPending: isGenerating } = useBulkUpdateCurrentAccount();
   const isMobile = useIsMobile();
 
@@ -80,7 +85,7 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
       {
         onSuccess: ({ failed }) => {
           if (failed.length > 0) {
-            toast.error(`No se pudieron actualizar ${failed.length} cuentas`);
+            toast.error(bulkFailedMessage(failed.length));
             return;
           }
           toast.success('Calculado correctamente');
@@ -150,7 +155,7 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
 
   const emptyMessage = (
     <Text size="lg" weight="semibold" className="py-8 text-center">
-      No hay cuentas para liquidar
+      {isError ? 'No se pudieron cargar las cuentas' : 'No hay cuentas para liquidar'}
     </Text>
   );
 
@@ -166,7 +171,7 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
           {!!data?.length && (
             <Flex className="justify-between font-semibold tabular-nums md:hidden">
               <span>Total</span>
-              <span>${totals?.total.toFixed(2)}</span>
+              <span>{currency.format(totals?.total || 0)}</span>
             </Flex>
           )}
           <Flex className="gap-2 sm:gap-3 flex-col sm:flex-row w-full">
@@ -190,7 +195,7 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
       <FlexCol className="max-md:items-center gap-1 sm:gap-3">
         <Flex className="flex-col gap-1 sm:gap-2">
           <Flex
-            className="gap-1 sm:gap-3 cursor-pointer"
+            className="gap-1 sm:gap-3 cursor-pointer max-md:min-h-11 max-md:items-center"
             onClick={() => {
               setCalcLeave((prev) => {
                 if (prev) setLeaveInSubtotal(false);
@@ -203,7 +208,7 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
           </Flex>
           {calcLeave && (
             <Flex
-              className="gap-1 sm:gap-3 ml-4 cursor-pointer"
+              className="gap-1 sm:gap-3 ml-4 cursor-pointer max-md:min-h-11 max-md:items-center"
               onClick={() => setLeaveInSubtotal((v) => !v)}
             >
               <Checkbox checked={leaveInSubtotal} />
@@ -227,13 +232,14 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
                       {account.user_number} · {account.user_name}
                     </span>
                     <span className="shrink-0 font-semibold tabular-nums">
-                      Total ${Math.floor(account.total)}
+                      Total {currency.format(account.total || 0)}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                    Pase ${Math.floor(account.pass)} · Aciertos ${Math.floor(account.successes)} ·
-                    Subtotal ${Math.floor(account.subtotal)} · Saldo ant. $
-                    {Math.floor(account.previous_balance)}
+                    Pase {currency.format(account.pass || 0)} · Aciertos{' '}
+                    {currency.format(account.successes || 0)} · Subtotal{' '}
+                    {currency.format(account.subtotal || 0)} · Saldo ant.{' '}
+                    {currency.format(account.previous_balance || 0)}
                   </p>
                   <div className="mt-2 grid grid-cols-3 gap-2">
                     {INPUTS.map((input) => (
@@ -282,7 +288,13 @@ const LiquidationDialog = ({ onClose }: { onClose: VoidFunction }) => {
                   data.map((account) => (
                     <TableRow key={account.current_account_id}>
                       <TableCell>{account.user_number}</TableCell>
-                      <TableCell>{account.user_name}</TableCell>
+                      <TableCell>
+                        {/* Un nombre largo baja de renglón y no empuja las columnas de la derecha;
+                            uno corto ocupa lo mismo que sin el tope */}
+                        <span className="block w-max max-w-[160px] whitespace-normal [overflow-wrap:anywhere]">
+                          {account.user_name}
+                        </span>
+                      </TableCell>
                       <TableCell>{Math.floor(account.pass)}</TableCell>
                       <TableCell>{Math.floor(account.successes)}</TableCell>
                       <TableCell>{amountInput(account, INPUTS[0])}</TableCell>

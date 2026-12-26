@@ -10,6 +10,10 @@ export type LiquidationInputKey = 'claims' | 'collections' | 'paid';
 /** Lo escrito en los campos, por cuenta. Solo están los que se tocaron. */
 export type RawLiquidationInputs = Record<string, Partial<Record<LiquidationInputKey, string>>>;
 
+/** Aviso cuando la API no pudo actualizar algunas cuentas. */
+export const bulkFailedMessage = (count: number) =>
+  count === 1 ? 'No se pudo actualizar 1 cuenta' : `No se pudieron actualizar ${count} cuentas`;
+
 /** Vacío es 0. */
 export const isInvalidAmount = (text: string) => !Number.isFinite(Number(text));
 
