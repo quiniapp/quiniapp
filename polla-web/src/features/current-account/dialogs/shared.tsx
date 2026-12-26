@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { MOBILE_FIELD } from '@/lib/mobileForm';
 import { cn } from '@/lib/utils';
 import { groupLabel } from '@/lib/pollaGroups';
 import { ALL_GROUPS, ReportMode, fmtMoney } from '../format';
@@ -116,6 +117,7 @@ export const DateField = ({
     <Label htmlFor={id}>{label}</Label>
     <DateInput
       id={id}
+      className={MOBILE_FIELD}
       value={value}
       max={todayIso()}
       onValueChange={onChange}

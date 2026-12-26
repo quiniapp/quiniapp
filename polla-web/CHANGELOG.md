@@ -4,6 +4,12 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-25 (compartir liquidaciones y campos de celular)
+
+- **`functions/printPdf.ts`** (`shareFile`): sin texto se comparte solo el archivo, tampoco el título. WebKit lo agrega como texto y en iOS WhatsApp descarta los archivos que vienen con texto. Los tickets, que sí llevan texto, siguen igual. Test: `__tests__/current-account/liquidation-delivery.test.ts`.
+- **Grupos, "Imprimir"** (`features/current-account/edition/GroupEditionAccounts.tsx`): el botón de la confirmación dice "Continuar igual" (antes "Descargar igual") y el error, "No se pudo generar la liquidación"; en el celular la hoja se comparte, no se descarga.
+- Por debajo de 768px, las fechas de los reportes de cuenta corriente (`DateField` en `dialogs/shared.tsx`) y los campos de "Editar cobros y pagos" (`history/EditDayPaymentsDialog.tsx`) usan texto de 16px y miden 44px.
+
 ### Fixed - 2026-12-25 (títulos largos en los diálogos de cuenta corriente)
 
 - **Títulos de Liquidar grupo, Gastos y Movimientos del grupo (`features/current-account/edition/GroupEditionAccounts.tsx`, `GroupMovementsDialog.tsx`) y de Generar liquidación (`GenerateEditionLiquidationDialog.tsx`)**: un nombre de grupo o de edición largo y sin espacios quedaba cortado desde 768px (el diálogo no scrollea hacia los costados). Ahora baja de renglón.
@@ -25,7 +31,7 @@ Por debajo de 768px; en desktop las posiciones y los tamaños no cambian.
 - Cancelar la hoja de compartir del ZIP ya no cierra el diálogo: queda con lo elegido y el botón `Compartir`, como ya pasaba con las imágenes.
 - Mientras exporta no se cambia la selección (tildes, grupo, alcance, fechas, ediciones) ni se cierra el diálogo. `Compartir` no reenvía archivos de una selección anterior, y si la pantalla se cierra a mitad (botón atrás) no se comparte ni se avisa (`functions/current-account/deliveryGuard.ts`).
 - El ZIP que se baja solo al liquidar grupos también avisa `Liquidaciones compartidas` o `ZIP descargado: buscalo en Descargas`.
-- **`functions/printPdf.ts`** (`shareFile`, `sharePdf`): devuelven `'shared' | 'downloaded' | 'cancelled'`; `text` es opcional. Las liquidaciones se comparten sin texto (en iOS WhatsApp descartaba el archivo).
+- **`functions/printPdf.ts`** (`shareFile`, `sharePdf`): devuelven `'shared' | 'downloaded' | 'cancelled'`; `text` es opcional. Las liquidaciones se comparten sin texto (en iOS, con texto, WhatsApp descarta el archivo).
 - **`functions/current-account/liquidationDelivery.ts`** (`deliverLiquidation`): `'done'` pasa a `'shared'` o `'downloaded'`. `prepareLiquidationSlips` y `prepareGroupLiquidations` suman `onProgress`, y `useLiquidationDelivery` suma `progress`. Tests: `__tests__/current-account/liquidation-delivery.test.ts`.
 
 ### Fixed - 2026-12-25 (partes en PDF en el celular)

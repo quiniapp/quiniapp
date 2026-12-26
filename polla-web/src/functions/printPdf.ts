@@ -68,8 +68,8 @@ export function downloadPdfBlob(blob: Blob, fileName: string) {
 /**
  * Para compartir un archivo (PDF, ZIP): en mobile abre el share sheet con el
  * archivo; en desktop lo descarga (el fallback a WhatsApp de `sharePdfBlob` no
- * adjunta archivos). Sin `text` se comparte solo el archivo: en iOS, con texto,
- * WhatsApp lo descarta.
+ * adjunta archivos). Sin `text` se manda solo `files`, tampoco `title`: WebKit
+ * pasa el título como texto y, en iOS, con texto WhatsApp descarta el archivo.
  */
 export const shareFile = async (
   blob: Blob,
@@ -81,7 +81,7 @@ export const shareFile = async (
     const file = new File([blob], fileName, { type });
     if (navigator.canShare?.({ files: [file] })) {
       try {
-        await navigator.share({ title: fileName, ...(text && { text }), files: [file] });
+        await navigator.share({ ...(text && { title: fileName, text }), files: [file] });
         return 'shared';
       } catch (error) {
         // Cancelar el share sheet no es un error.

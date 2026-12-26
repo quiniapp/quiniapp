@@ -309,13 +309,13 @@ const exportZipOrToast = async (
  * La hoja A4 suelta de un grupo, con el título de la edición: en el celular se
  * comparte; en la computadora se baja.
  */
-const downloadSheet = async (account: IPollaGroupEditionAccountEntity, ctx: SheetsContext) => {
+const deliverSheet = async (account: IPollaGroupEditionAccountEntity, ctx: SheetsContext) => {
   try {
     const [sheet] = await sheetsOf([account], ctx);
     await shareGroupLiquidationPDF(sheet);
   } catch (error) {
     console.error(error);
-    toast.error('No se pudo descargar la liquidación');
+    toast.error('No se pudo generar la liquidación');
   }
 };
 
@@ -1195,7 +1195,7 @@ const GroupEditionHistory = ({
   const [printing, runPrint] = useSingleFlight();
   const print = (account: IPollaGroupEditionAccountEntity) =>
     void runPrint(() =>
-      downloadSheet(account, { groupById, organizationId, orgName, title, special })
+      deliverSheet(account, { groupById, organizationId, orgName, title, special })
     );
 
   const reprint = (account: IPollaGroupEditionAccountEntity) => {
@@ -1220,7 +1220,7 @@ const GroupEditionHistory = ({
         <ConfirmDialog
           title={OUTDATED_TEXT}
           description={`La liquidación de ${confirming.group_name} no tiene lo que dejaron hoy sus pasadores o los gastos de la edición. La hoja sale con los valores de la liquidación. Para que salga al día, volvé a liquidar el grupo.`}
-          confirmLabel="Descargar igual"
+          confirmLabel="Continuar igual"
           onConfirm={() => {
             const account = confirming;
             setConfirming(null);

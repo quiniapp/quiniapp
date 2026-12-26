@@ -66,7 +66,7 @@ const prepared = (format: 'pdf' | 'image', count: number): PreparedLiquidation =
     blob: new Blob([`hoja ${i}`]),
   })),
 });
-const shared = (): { files: File[]; text?: string } => share.mock.calls[0][0];
+const shared = (): { files: File[]; title?: string; text?: string } => share.mock.calls[0][0];
 const domError = (name: string) => new DOMException(name, name);
 
 describe('deliverLiquidation', () => {
@@ -74,6 +74,8 @@ describe('deliverLiquidation', () => {
     await expect(deliverLiquidation(prepared('pdf', 3))).resolves.toBe('shared');
 
     expect(shared().files.map((f) => f.name)).toEqual(['liquidaciones.zip']);
+    // WebKit pasa el título como texto si no hay `text`
+    expect(shared()).not.toHaveProperty('title');
     expect(shared()).not.toHaveProperty('text');
     expect(downloads).toEqual([]);
   });
@@ -149,10 +151,10 @@ describe('deliverLiquidation', () => {
 });
 
 describe('sharePdf (los otros llamadores de shareFile)', () => {
-  it('sigue mandando el texto', async () => {
+  it('sigue mandando el título y el texto', async () => {
     await expect(sharePdf(new Blob(['%PDF']), 'tickets.pdf', 'Tickets')).resolves.toBe('shared');
 
-    expect(shared().text).toBe('Tickets');
+    expect(shared()).toMatchObject({ title: 'tickets.pdf', text: 'Tickets' });
   });
 });
 
