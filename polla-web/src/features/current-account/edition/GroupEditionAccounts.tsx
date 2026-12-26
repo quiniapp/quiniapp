@@ -434,7 +434,9 @@ const LiquidateGroupDialog = ({
     <Dialog open onOpenChange={(next) => !next && !isPending && onClose()}>
       <DialogContent mobileFull className="max-h-[90vh] max-w-[95vw] sm:max-w-[560px]">
         <DialogHeader className="shrink-0">
-          <DialogTitle className="max-md:pr-8">Liquidar {preview.group_name}</DialogTitle>
+          <DialogTitle className="break-words max-md:pr-8">
+            Liquidar {preview.group_name}
+          </DialogTitle>
           <DialogDescription>
             {title}. Al admin se le paga el 100% de su comisión; el resto del total es del
             capitalista.
@@ -747,7 +749,9 @@ const ExpensesDialog = ({
   <Dialog open onOpenChange={(next) => !next && onClose()}>
     <DialogContent mobileFull className="max-h-[90vh] max-w-[95vw] sm:max-w-[480px]">
       <DialogHeader className="shrink-0">
-        <DialogTitle className="max-md:pr-8">Gastos de {preview.group_name}</DialogTitle>
+        <DialogTitle className="break-words max-md:pr-8">
+          Gastos de {preview.group_name}
+        </DialogTitle>
         <DialogDescription>Restan del total del grupo en esta edición.</DialogDescription>
       </DialogHeader>
       <DialogBody className="-m-1 p-1">

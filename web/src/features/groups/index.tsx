@@ -495,8 +495,9 @@ const UserGroupsContent = () => {
 
       {/* Dialog Asignar Usuario */}
       <Dialog open={isAssignDialogOpen} onOpenChange={setIsAssignDialogOpen}>
-        {/* En celular, pantalla completa y scrollea solo la lista; `md:` repone el diálogo de siempre */}
-        <DialogContent mobileFull className="max-w-2xl max-h-[90vh] md:grid md:overflow-y-auto">
+        {/* En celular, pantalla completa y scrollea solo la lista. En desktop scrollea el diálogo en los
+            dos ejes: `mobileFull` trae `overflow-hidden` en todos los anchos */}
+        <DialogContent mobileFull className="max-w-2xl max-h-[90vh] md:grid md:overflow-auto">
           <DialogHeader className="max-md:pr-8">
             <DialogTitle>Asignar Usuario al Grupo</DialogTitle>
             <DialogDescription>
@@ -522,7 +523,8 @@ const UserGroupsContent = () => {
                   {assignableUsers.map((user) => (
                     <TableRow key={user.user_id} className="hover:bg-dark-lighter/50">
                       <TableCell>{user.number ?? '-'}</TableCell>
-                      <TableCell className="max-md:whitespace-normal max-md:[overflow-wrap:anywhere]">
+                      {/* El nombre baja de renglón para que "Asignar" quede a la vista */}
+                      <TableCell className="whitespace-normal [overflow-wrap:anywhere]">
                         {user.name}
                       </TableCell>
                       <TableCell>{userTypeDictionary[user.user_type] ?? user.user_type}</TableCell>

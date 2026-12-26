@@ -101,7 +101,7 @@ export const GroupMovementsDialog = ({
         className="flex max-h-[90vh] max-w-[95vw] flex-col sm:max-w-[520px]"
       >
         <DialogHeader className="shrink-0">
-          <DialogTitle className="max-md:pr-8">Movimientos de {groupName}</DialogTitle>
+          <DialogTitle className="break-words max-md:pr-8">Movimientos de {groupName}</DialogTitle>
           <DialogDescription>
             Cobros del grupo en la edición. Se cargan al liquidar el grupo; acá se corrige el monto
             o se borran.

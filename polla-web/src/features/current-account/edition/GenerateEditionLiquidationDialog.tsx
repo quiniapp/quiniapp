@@ -320,7 +320,9 @@ export const GenerateEditionLiquidationDialog = ({
         className="flex max-h-[90vh] max-w-[95vw] flex-col lg:max-w-[1200px]"
       >
         <DialogHeader className="shrink-0">
-          <DialogTitle className="max-md:pr-8">Generar liquidación · {title}</DialogTitle>
+          <DialogTitle className="break-words max-md:pr-8">
+            Generar liquidación · {title}
+          </DialogTitle>
           <DialogDescription>
             Tildá a quién liquidar. En Reclamos, Cobros y Pagos escribí lo que se suma hoy: queda
             como un movimiento nuevo con fecha de hoy (lo que ya tenía se corrige tocando su fila).

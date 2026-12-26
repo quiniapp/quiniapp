@@ -4,6 +4,10 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-25 (títulos largos en los diálogos de cuenta corriente)
+
+- **Títulos de Liquidar grupo, Gastos y Movimientos del grupo (`features/current-account/edition/GroupEditionAccounts.tsx`, `GroupMovementsDialog.tsx`) y de Generar liquidación (`GenerateEditionLiquidationDialog.tsx`)**: un nombre de grupo o de edición largo y sin espacios quedaba cortado desde 768px (el diálogo no scrollea hacia los costados). Ahora baja de renglón.
+
 ### Fixed - 2026-12-25 (detalles de celular en cuentas corrientes)
 
 Por debajo de 768px; en desktop las posiciones y los tamaños no cambian.

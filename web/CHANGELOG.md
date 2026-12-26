@@ -14,7 +14,7 @@ All notable changes to the Web workspace are documented in this file.
 - **Montos** en las tarjetas y el Total del celular de Generar, y en la lista de Exportar (también en desktop): mismo formato que la cuenta corriente (`$ 11.720.048,00`, `-$ 845.210,00`). El formateador pasó a **`lib/currency.ts`** (nuevo). Test: `src/__tests__/currency.test.ts`.
 - **`components/ui/dialog.tsx`**: en el celular la X de cerrar tiene un área táctil de 44×44, sin mover el ícono. En "Nueva Organización" (`features/organizations/index.tsx`) el encabezado gana margen para que el título no quede debajo.
 - **`components/modals/ReorderLotteriesModal.tsx`**: a 360 y 390px el diálogo se corría unos píxeles hacia los costados.
-- **`features/groups/index.tsx`**: "Asignar Usuario" no entraba en el celular y "Cerrar" quedaba fuera de la pantalla. Ahora ocupa toda la pantalla y scrollea solo la lista.
+- **`features/groups/index.tsx`**: "Asignar Usuario" no entraba en el celular y "Cerrar" quedaba fuera de la pantalla. Ahora ocupa toda la pantalla y scrollea solo la lista. En desktop cambia el aspecto: el nombre baja de renglón y "Asignar" queda a la vista (antes había que correr el diálogo hacia el costado).
 - **`PrintTotalsModal`, `PrintSubtotalsModal`**: en el celular, la X que borra un gasto tiene 44px de ancho.
 
 ### Added - 2026-12-25 (liquidaciones en imagen y avance del exporte)
