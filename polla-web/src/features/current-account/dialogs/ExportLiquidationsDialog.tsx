@@ -27,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { MOBILE_CHECKBOX } from '@/lib/mobileForm';
 import { fmtMoney } from '../format';
 import { LiquidationFormatToggle, exportActionLabel } from './LiquidationFormat';
 
@@ -167,11 +168,12 @@ export const CashierPickDialog = <T,>({
           <div className="flex items-center gap-2 border-b pb-2">
             <Checkbox
               id="pick-all"
+              className={MOBILE_CHECKBOX}
               checked={allSelected}
               onCheckedChange={(checked) => toggleAll(checked === true)}
               disabled={busy}
             />
-            <Label htmlFor="pick-all" className="cursor-pointer py-1">
+            <Label htmlFor="pick-all" className="cursor-pointer py-1 max-md:min-h-11">
               Seleccionar todos ({chosen.length} de {visible.length})
             </Label>
           </div>
@@ -192,8 +194,12 @@ export const CashierPickDialog = <T,>({
               const id = idOf(item);
               const moved = hasMovement(item);
               return (
-                <li key={id} className="flex items-center gap-2 border-b py-1.5 last:border-0">
+                <li
+                  key={id}
+                  className="flex items-center gap-2 border-b py-1.5 last:border-0 max-md:py-0"
+                >
                   <Checkbox
+                    className={MOBILE_CHECKBOX}
                     id={`pick-${id}`}
                     checked={selected.has(id)}
                     onCheckedChange={(checked) => toggle(id, checked === true)}
@@ -201,7 +207,7 @@ export const CashierPickDialog = <T,>({
                   />
                   <Label
                     htmlFor={`pick-${id}`}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 font-normal"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 font-normal max-md:min-h-11"
                   >
                     <span className="min-w-0 truncate">{labelOf(item)}</span>
                     <span

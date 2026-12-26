@@ -15,6 +15,7 @@ import {
   withNewMovements,
 } from '@/lib/editionAccount';
 import { cn } from '@/lib/utils';
+import { MOBILE_CHECKBOX, MOBILE_TOUCH_FORM } from '@/lib/mobileForm';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -328,8 +329,9 @@ export const GenerateEditionLiquidationDialog = ({
         </DialogHeader>
 
         <DialogBody className="-m-1 flex flex-col gap-4 p-1">
-          <label className="flex w-fit items-center gap-2 text-sm">
+          <label className="flex w-fit items-center gap-2 text-sm max-md:min-h-11">
             <Checkbox
+              className={MOBILE_CHECKBOX}
               checked={allSelected}
               onCheckedChange={(checked) =>
                 setSelected(
@@ -342,7 +344,10 @@ export const GenerateEditionLiquidationDialog = ({
           </label>
 
           {/* Celular: una tarjeta por pasador. */}
-          <ul className="flex flex-col gap-2 md:hidden" aria-label="Pasadores a liquidar">
+          <ul
+            className={cn('flex flex-col gap-2 md:hidden', MOBILE_TOUCH_FORM)}
+            aria-label="Pasadores a liquidar"
+          >
             {rows.map((row) => {
               const id = row.polla_user_id;
               const isChosen = selected.has(id);
@@ -358,7 +363,7 @@ export const GenerateEditionLiquidationDialog = ({
                       onCheckedChange={(checked) => toggle(id, checked === true)}
                       aria-label={`Liquidar a ${row.user_name}`}
                       disabled={isPending}
-                      className="mt-0.5"
+                      className={cn('mt-0.5', MOBILE_CHECKBOX)}
                     />
                     <span className="min-w-0 flex-1 break-words font-medium">
                       {codeOf(row)}

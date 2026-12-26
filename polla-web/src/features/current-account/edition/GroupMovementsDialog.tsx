@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { parseAmount } from '@/lib/editionAccount';
 import { cn } from '@/lib/utils';
+import { MOBILE_TOUCH_FORM } from '@/lib/mobileForm';
 import { fmtMoney } from '../format';
 
 const LABEL: Record<IPollaGroupEditionMovement['type'], string> = {
@@ -107,7 +108,7 @@ export const GroupMovementsDialog = ({
           </DialogDescription>
         </DialogHeader>
 
-        <DialogBody className="-m-1 flex flex-col gap-4 p-1">
+        <DialogBody className={cn('-m-1 flex flex-col gap-4 p-1', MOBILE_TOUCH_FORM)}>
           {/* Con la ventana baja (celular acostado) scrollea todo el cuerpo, no solo la lista. */}
           <div className="min-h-0 flex-1 overflow-y-auto [@media(max-height:600px)]:flex-none">
             {isError && movements.length === 0 ? (
@@ -143,6 +144,7 @@ export const GroupMovementsDialog = ({
                         type="button"
                         variant="ghost"
                         size="icon"
+                        className="max-md:size-11"
                         title="Editar monto"
                         aria-label={`Editar el ${LABEL[movement.type].toLowerCase()} del ${fmtDate(movement.date)}`}
                         disabled={busy}
@@ -154,6 +156,7 @@ export const GroupMovementsDialog = ({
                         type="button"
                         variant="ghost"
                         size="icon"
+                        className="max-md:size-11"
                         title="Eliminar"
                         aria-label={`Eliminar el ${LABEL[movement.type].toLowerCase()} del ${fmtDate(movement.date)}`}
                         disabled={busy}

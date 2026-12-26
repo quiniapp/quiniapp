@@ -51,6 +51,8 @@ import {
 } from '@/lib/editionAccount';
 import { groupFileLabel, pollaDailyReportName, pollaDailyReportTitle } from '@/lib/exportNames';
 import { todayIso } from '@/lib/dates';
+import { MOBILE_CHECKBOX, MOBILE_FIELD } from '@/lib/mobileForm';
+import { cn } from '@/lib/utils';
 import {
   fetchEditionAccounts,
   fetchEditionTotals,
@@ -499,8 +501,9 @@ export const EditionReportDialog = ({
                   {inRange.map((entry) => {
                     const id = entry.edition.polla_edition_id;
                     return (
-                      <li key={id} className="flex items-center gap-2 py-1">
+                      <li key={id} className="flex items-center gap-2 py-1 max-md:py-0">
                         <Checkbox
+                          className={MOBILE_CHECKBOX}
                           id={`edition-pick-${id}`}
                           checked={!unchecked.has(id)}
                           onCheckedChange={(on) => toggle(id, on === true)}
@@ -508,9 +511,10 @@ export const EditionReportDialog = ({
                         />
                         <Label
                           htmlFor={`edition-pick-${id}`}
-                          className="min-w-0 flex-1 cursor-pointer truncate font-normal"
+                          className="min-w-0 flex-1 cursor-pointer font-normal max-md:min-h-11"
                         >
-                          {titleOf(entry)}
+                          {/* `truncate` no dibuja "…" en el Label, que es flex. */}
+                          <span className="min-w-0 truncate">{titleOf(entry)}</span>
                         </Label>
                       </li>
                     );
@@ -528,7 +532,7 @@ export const EditionReportDialog = ({
               <Input
                 id="edition-report-percentage"
                 inputMode="decimal"
-                className="w-28"
+                className={cn('w-28', MOBILE_FIELD)}
                 value={percentage}
                 onChange={(e) => setPercentage(e.target.value.replace(/[^\d.]/g, ''))}
               />

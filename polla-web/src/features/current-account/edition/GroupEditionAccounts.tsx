@@ -62,8 +62,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  downloadGroupLiquidationPDF,
   prepareGroupLiquidations,
+  shareGroupLiquidationPDF,
 } from '@/functions/current-account/groupLiquidationPDF';
 import {
   type LiquidationFormat,
@@ -81,6 +81,8 @@ import {
   parseAmount,
 } from '@/lib/editionAccount';
 import { cn } from '@/lib/utils';
+import { MOBILE_CHECKBOX, MOBILE_TOUCH_FORM } from '@/lib/mobileForm';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 import { todayIso } from '@/lib/dates';
 import { pollaDailyReportName, pollaDailyReportTitle } from '@/lib/exportNames';
 import {
@@ -303,11 +305,14 @@ const exportZipOrToast = async (
   }
 };
 
-/** Baja la hoja A4 suelta de un grupo, con el título de la edición. */
+/**
+ * La hoja A4 suelta de un grupo, con el título de la edición: en el celular se
+ * comparte; en la computadora se baja.
+ */
 const downloadSheet = async (account: IPollaGroupEditionAccountEntity, ctx: SheetsContext) => {
   try {
     const [sheet] = await sheetsOf([account], ctx);
-    await downloadGroupLiquidationPDF(sheet);
+    await shareGroupLiquidationPDF(sheet);
   } catch (error) {
     console.error(error);
     toast.error('No se pudo descargar la liquidación');
@@ -896,11 +901,16 @@ const GroupCard = ({
     movements,
   });
   return (
-    <li className="flex flex-col gap-3 rounded-md border bg-card p-3 text-card-foreground">
+    <li
+      className={cn(
+        'flex flex-col gap-3 rounded-md border bg-card p-3 text-card-foreground',
+        MOBILE_TOUCH_FORM
+      )}
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-2">
           <Checkbox
-            className="mt-1"
+            className={cn('mt-1', MOBILE_CHECKBOX)}
             checked={selected}
             disabled={!liquidatable}
             aria-label={`Elegir ${preview.group_name} para liquidar`}
@@ -1178,9 +1188,15 @@ const GroupEditionHistory = ({
     [previews]
   );
 
+  const [printing, runPrint] = useSingleFlight();
+  const print = (account: IPollaGroupEditionAccountEntity) =>
+    void runPrint(() =>
+      downloadSheet(account, { groupById, organizationId, orgName, title, special })
+    );
+
   const reprint = (account: IPollaGroupEditionAccountEntity) => {
     if (outdatedGroups.has(account.polla_group_id)) setConfirming(account);
-    else void downloadSheet(account, { groupById, organizationId, orgName, title, special });
+    else print(account);
   };
 
   if (accountsQuery.isError && !accountsQuery.data) {
@@ -1204,13 +1220,7 @@ const GroupEditionHistory = ({
           onConfirm={() => {
             const account = confirming;
             setConfirming(null);
-            void downloadSheet(account, {
-              groupById,
-              organizationId,
-              orgName,
-              title,
-              special,
-            });
+            print(account);
           }}
           onCancel={() => setConfirming(null)}
         />
@@ -1259,6 +1269,7 @@ const GroupEditionHistory = ({
                   variant="outline"
                   className="min-h-11 w-full"
                   aria-label={`Imprimir la liquidación de ${account.group_name}`}
+                  disabled={printing}
                   onClick={() => reprint(account)}
                 >
                   <Printer />
@@ -1371,6 +1382,7 @@ const GroupEditionHistory = ({
                         variant="ghost"
                         title="Imprimir"
                         aria-label={`Imprimir la liquidación de ${account.group_name}`}
+                        disabled={printing}
                         onClick={() => reprint(account)}
                       >
                         <Printer />
@@ -1814,8 +1826,9 @@ export const GroupEditionAccounts = () => {
                   {caption}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="flex items-center gap-2 text-sm md:hidden">
+                  <label className="flex min-h-11 items-center gap-2 text-sm md:hidden">
                     <Checkbox
+                      className={MOBILE_CHECKBOX}
                       checked={allSelected}
                       disabled={toSelectAll.length === 0}
                       onCheckedChange={(on) => toggleAll(on === true)}

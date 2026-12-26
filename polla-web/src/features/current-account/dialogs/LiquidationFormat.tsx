@@ -31,6 +31,7 @@ export const LiquidationFormatToggle = ({
   <ModeToggle<LiquidationFormat>
     id={id}
     label="Formato"
+    className="max-md:[&_button]:min-h-11"
     disabled={disabled}
     value={value}
     onChange={onChange}

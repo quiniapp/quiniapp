@@ -31,6 +31,8 @@ import {
   fetchOrganizationName,
 } from '../fetchers';
 import { ALL_GROUPS, ReportMode } from '../format';
+import { MOBILE_FIELD } from '@/lib/mobileForm';
+import { cn } from '@/lib/utils';
 import { DateField, ExpensesList, GroupSelect, ModeToggle } from './shared';
 
 /** Qué reporte arma el diálogo (los tres comparten filtros). */
@@ -214,7 +216,7 @@ export const ReportDialog = ({
               <Input
                 id="report-percentage"
                 inputMode="decimal"
-                className="w-28"
+                className={cn('w-28', MOBILE_FIELD)}
                 value={percentage}
                 onChange={(e) => setPercentage(e.target.value.replace(/[^\d.]/g, ''))}
               />

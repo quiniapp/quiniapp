@@ -33,6 +33,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { todayIso } from '@/lib/dates';
+import { MOBILE_TOUCH_FORM } from '@/lib/mobileForm';
+import { cn } from '@/lib/utils';
 import { fmtMoney } from '../format';
 
 /**
@@ -134,7 +136,7 @@ export const MovementsDialog = ({
           <DialogDescription>{title}</DialogDescription>
         </DialogHeader>
 
-        <DialogBody className="-m-1 flex flex-col gap-4 p-1">
+        <DialogBody className={cn('-m-1 flex flex-col gap-4 p-1', MOBILE_TOUCH_FORM)}>
           {/* Con la ventana baja (celular acostado) scrollea todo el cuerpo, no solo la lista. */}
           <div className="min-h-0 flex-1 overflow-y-auto [@media(max-height:600px)]:flex-none">
             {movements.length === 0 ? (
@@ -165,6 +167,7 @@ export const MovementsDialog = ({
                       type="button"
                       variant="ghost"
                       size="icon"
+                      className="max-md:size-11"
                       aria-label="Editar movimiento"
                       disabled={busy}
                       onClick={() => startEdit(movement)}
@@ -175,6 +178,7 @@ export const MovementsDialog = ({
                       type="button"
                       variant="ghost"
                       size="icon"
+                      className="max-md:size-11"
                       aria-label="Eliminar movimiento"
                       disabled={busy}
                       onClick={() => setDeleting(movement)}

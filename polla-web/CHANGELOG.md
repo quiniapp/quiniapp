@@ -4,6 +4,17 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-25 (detalles de celular en cuentas corrientes)
+
+Por debajo de 768px; en desktop las posiciones y los tamaños no cambian.
+
+- **`lib/mobileForm.ts`** (nuevo): los campos de montos, porcentajes y texto de los diálogos y tarjetas de cuenta corriente (Generar liquidación, Cobros del grupo, Movimientos del pasador y del grupo, % del capitalista y Gastos) usan texto de 16px (iOS ya no hace zoom) y miden 44px. Los botones de al lado (p. ej. "Liquidar grupo"), el selector PDF/Imagen y las casillas responden en 44px.
+- **`components/ui/dialog.tsx`**: la X de los modales responde en 44x44 sin moverse.
+- **`features/current-account/edition/EditionReportDialog.tsx`**: en "Varias ediciones" los títulos largos terminan con "…" (en todos los tamaños).
+- **Grupos, "Imprimir"**: en el celular abre la hoja de compartir con el PDF (si no se puede, lo baja; cancelar no hace nada) en vez de bajarlo directo (`shareGroupLiquidationPDF` en `functions/current-account/groupLiquidationPDF.ts`).
+- **"Imprimir"** (Grupos y el historial de grupos por fecha): mientras trabaja queda deshabilitado y un segundo toque no repite (`functions/singleFlight.ts`, `hooks/useSingleFlight.ts`). Tests: `__tests__/current-account/group-print.test.ts`.
+- **`functions/current-account/liquidationImage.ts`**: suelta la memoria del canvas apenas genera la imagen.
+
 ### Changed - 2026-12-25 (progreso y resultado al exportar liquidaciones)
 
 - **Exportar liquidación** (pasadores por edición y por días) y **Exportar liquidaciones** (grupos): el botón muestra `Preparando 3 de 23…` mientras arma los archivos (con uno solo queda `Exportando…`) y lo anuncia a los lectores de pantalla. Al terminar avisa `Liquidaciones compartidas` o `ZIP descargado: buscalo en Descargas`.

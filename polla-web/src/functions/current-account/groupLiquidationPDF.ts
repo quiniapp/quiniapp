@@ -10,7 +10,7 @@ import {
 import { groupLiquidationImageLines } from '@/lib/liquidationImageLines';
 import { groupLiquidationFileName, zipRootFolder } from '@/lib/liquidationZip';
 import { yieldToMain } from '@/lib/yieldToMain';
-import { downloadPdfBlob } from '../printPdf';
+import { downloadPdfBlob, shareFile } from '../printPdf';
 import type { LiquidationFormat, PreparedLiquidation } from './liquidationDelivery';
 import { renderLiquidationImage } from './liquidationImage';
 import {
@@ -141,5 +141,19 @@ export async function downloadGroupLiquidationPDF(sheet: GroupLiquidationSheet) 
   downloadPdfBlob(
     doc.output('blob'),
     groupLiquidationFileName(sheet.group, sheet.date, 'pdf', sheet.special)
+  );
+}
+
+/**
+ * La misma hoja para "Imprimir": en el celular abre la hoja de compartir (si no
+ * se puede, la baja; cancelar no hace nada) y en la computadora la baja.
+ */
+export async function shareGroupLiquidationPDF(sheet: GroupLiquidationSheet) {
+  const doc = await buildGroupLiquidationPDF(sheet);
+  await shareFile(
+    doc.output('blob'),
+    groupLiquidationFileName(sheet.group, sheet.date, 'pdf', sheet.special),
+    undefined,
+    'application/pdf'
   );
 }

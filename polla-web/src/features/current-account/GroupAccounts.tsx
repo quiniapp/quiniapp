@@ -9,6 +9,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/PageHeader';
 import { InfiniteList } from '@/components/InfiniteList';
 import { CardFields } from '@/components/CardFields';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -39,16 +40,18 @@ export const GroupAccountHistory = ({ mine = false }: { mine?: boolean }) => {
     mine ? own : all;
   const { rows, totalCount } = flattenPages(data?.pages);
 
-  const reprint = async (account: IPollaGroupAccountEntityFront) => {
-    try {
-      await printGroupLiquidationTicket({
-        account,
-        orgName: await fetchOrganizationName(organizationId),
-      });
-    } catch {
-      toast.error('No se pudo imprimir el ticket');
-    }
-  };
+  const [printing, runPrint] = useSingleFlight();
+  const reprint = (account: IPollaGroupAccountEntityFront) =>
+    void runPrint(async () => {
+      try {
+        await printGroupLiquidationTicket({
+          account,
+          orgName: await fetchOrganizationName(organizationId),
+        });
+      } catch {
+        toast.error('No se pudo imprimir el ticket');
+      }
+    });
 
   if (isError && !data) return <ErrorState onRetry={() => void refetch()} />;
 
@@ -96,6 +99,7 @@ export const GroupAccountHistory = ({ mine = false }: { mine?: boolean }) => {
                 variant="outline"
                 className="min-h-11 w-full"
                 aria-label={`Imprimir la liquidación de ${account.group_name}`}
+                disabled={printing}
                 onClick={() => reprint(account)}
               >
                 <Printer />
@@ -160,6 +164,7 @@ export const GroupAccountHistory = ({ mine = false }: { mine?: boolean }) => {
                       variant="ghost"
                       title="Imprimir"
                       aria-label={`Imprimir la liquidación de ${account.group_name}`}
+                      disabled={printing}
                       onClick={() => reprint(account)}
                     >
                       <Printer />

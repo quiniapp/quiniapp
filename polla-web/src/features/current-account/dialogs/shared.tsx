@@ -25,11 +25,13 @@ export const ModeToggle = <T extends string = ReportMode>({
   id = 'report-mode',
   label = 'Tipo de reporte',
   disabled = false,
+  className,
   options = [
     ['day', 'Día'],
     ['range', 'Rango de fechas'],
   ] as unknown as readonly (readonly [T, string])[],
 }: {
+  className?: string;
   value: T;
   onChange: (mode: T) => void;
   id?: string;
@@ -38,7 +40,7 @@ export const ModeToggle = <T extends string = ReportMode>({
   /** Pares `[valor, texto]`; por defecto "Día | Rango de fechas". */
   options?: readonly (readonly [T, string])[];
 }) => (
-  <div className="flex flex-col gap-1">
+  <div className={cn('flex flex-col gap-1', className)}>
     <Label id={`${id}-label`}>{label}</Label>
     <div
       role="radiogroup"
@@ -147,7 +149,7 @@ export const ExpenseItems = ({
               type="button"
               size="icon"
               variant="ghost"
-              className="size-7"
+              className="size-7 max-md:size-11"
               aria-label={`Eliminar gasto ${expense.name}`}
               onClick={() =>
                 deleteExpense({
