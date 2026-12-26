@@ -40,27 +40,72 @@ export async function downloadCurrentAccountGroupSummaryPDF(params: {
   const margin = { left: 14, right: 14 };
   const available = doc.internal.pageSize.getWidth() - margin.left - margin.right;
   const minMoneyCol = doc.getTextWidth('-9.999.999,9') + CELL_PAD * 2 + 0.5;
-  const { numberColWidth, nameColWidth, moneyColWidth } = buildTwoColAccountWidths(available, minMoneyCol, MONEY_COL_COUNT);
+  const { numberColWidth, nameColWidth, moneyColWidth } = buildTwoColAccountWidths(
+    available,
+    minMoneyCol,
+    MONEY_COL_COUNT
+  );
 
   const columnStyles: Record<number, any> = {
     0: { cellWidth: numberColWidth, halign: 'left', overflow: 'ellipsize' },
     1: { cellWidth: nameColWidth, halign: 'left', overflow: 'ellipsize' },
     ...Object.fromEntries(
-      Array.from({ length: MONEY_COL_COUNT }, (_, i) => [i + 2, { cellWidth: moneyColWidth, halign: 'right', overflow: 'hidden' }])
+      Array.from({ length: MONEY_COL_COUNT }, (_, i) => [
+        i + 2,
+        { cellWidth: moneyColWidth, halign: 'right', overflow: 'hidden' },
+      ])
     ),
   };
 
   const baseStyles = buildBaseStyles(BASE_FONT, CELL_PAD);
-  const tableOpts = { margin, theme: 'grid', ...BORDER_TABLE, styles: baseStyles, headStyles: { ...BORDER_CELL, halign: 'center', fontSize: BASE_FONT, fillColor: [255, 255, 255], textColor: [0, 0, 0] }, bodyStyles: { ...BORDER_CELL, fillColor: [255, 255, 255], textColor: [0, 0, 0] }, alternateRowStyles: { fillColor: [255, 255, 255] }, columnStyles, tableWidth: available };
+  const tableOpts = {
+    margin,
+    theme: 'grid',
+    ...BORDER_TABLE,
+    styles: baseStyles,
+    headStyles: {
+      ...BORDER_CELL,
+      halign: 'center',
+      fontSize: BASE_FONT,
+      fillColor: [255, 255, 255],
+      textColor: [0, 0, 0],
+    },
+    bodyStyles: { ...BORDER_CELL, fillColor: [255, 255, 255], textColor: [0, 0, 0] },
+    alternateRowStyles: { fillColor: [255, 255, 255] },
+    columnStyles,
+    tableWidth: available,
+  };
 
-  const HEAD = [['Pasador', 'Nombre', 'Pase', 'Aciertos', 'Reclamos', 'Subtotal', 'Deuda', 'Cobros', 'Pagos', 'Total', 'Arrastre', 'Deje']];
+  const HEAD = [
+    [
+      'Pasador',
+      'Nombre',
+      'Pase',
+      'Aciertos',
+      'Reclamos',
+      'Subtotal',
+      'Deuda',
+      'Cobros',
+      'Pagos',
+      'Total',
+      'Arrastre',
+      'Deje',
+    ],
+  ];
 
   const body = params.data.map((a) => [
     String(a.user_number ?? ''),
     a.user_name ?? '',
-    money(a.pass), money(a.successes), money(a.claims), money(a.subtotal),
-    money(a.previous_balance), money(a.collections), money(a.paid),
-    money(a.total), money(a.drag), money(a.leave),
+    money(a.pass),
+    money(a.successes),
+    money(a.claims),
+    money(a.subtotal),
+    money(a.previous_balance),
+    money(a.collections),
+    money(a.paid),
+    money(a.total),
+    money(a.drag),
+    money(a.leave),
   ]);
 
   autoTable(doc, { head: HEAD, body, startY: 32, ...tableOpts });
@@ -68,7 +113,8 @@ export async function downloadCurrentAccountGroupSummaryPDF(params: {
   const finalY = (doc as any).lastAutoTable?.finalY ?? 32;
 
   const totalsRow = [
-    'Totales', '',
+    'Totales',
+    '',
     money(params.data.reduce((s, a) => s + (a.pass ?? 0), 0)),
     money(params.data.reduce((s, a) => s + (a.successes ?? 0), 0)),
     money(params.data.reduce((s, a) => s + (a.claims ?? 0), 0)),
@@ -81,8 +127,28 @@ export async function downloadCurrentAccountGroupSummaryPDF(params: {
     money(params.data.reduce((s, a) => s + (a.leave ?? 0), 0)),
   ];
 
-  autoTable(doc, { head: [['', '', 'Pase', 'Aciertos', 'Reclamos', 'Subtotal', 'Deuda', 'Cobros', 'Pagos', 'Total', 'Arrastre', 'Deje']], body: [totalsRow], startY: finalY + 6, ...tableOpts });
+  autoTable(doc, {
+    head: [
+      [
+        '',
+        '',
+        'Pase',
+        'Aciertos',
+        'Reclamos',
+        'Subtotal',
+        'Deuda',
+        'Cobros',
+        'Pagos',
+        'Total',
+        'Arrastre',
+        'Deje',
+      ],
+    ],
+    body: [totalsRow],
+    startY: finalY + 6,
+    ...tableOpts,
+  });
 
   addFooterPageNumbers(doc);
-  openPDFPrintDialog(doc, `Resumen_Cuenta_Corriente_${groupSlug}_${dateFile}`);
+  return openPDFPrintDialog(doc, `Resumen_Cuenta_Corriente_${groupSlug}_${dateFile}`);
 }

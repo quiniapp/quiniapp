@@ -9,7 +9,8 @@ import {
 } from '@/lib/groupLiquidation';
 import { groupLiquidationImageLines } from '@/lib/liquidationImageLines';
 import { groupLiquidationFileName, zipRootFolder } from '@/lib/liquidationZip';
-import { downloadPdfBlob } from '../printPdf';
+import { yieldToMain } from '@/lib/yieldToMain';
+import { downloadPdfBlob, shareFile } from '../printPdf';
 import type { LiquidationFormat, PreparedLiquidation } from './liquidationDelivery';
 import { renderLiquidationImage } from './liquidationImage';
 import {
@@ -110,6 +111,8 @@ export async function prepareGroupLiquidations(params: {
   sheets: GroupLiquidationSheet[];
   zipName: string;
   format: LiquidationFormat;
+  /** Grupos (hojas) ya preparados. */
+  onProgress?: (done: number, total: number) => void;
 }): Promise<PreparedLiquidation | null> {
   if (params.sheets.length === 0) return null;
 
@@ -120,13 +123,14 @@ export async function prepareGroupLiquidations(params: {
   );
   const files: PreparedLiquidation['files'] = [];
   for (const [index, { path, item }] of entries.entries()) {
-    // Cede el hilo para que se pinte "Exportando…" en exportes grandes.
-    if (index > 0) await new Promise((resolve) => setTimeout(resolve, 0));
     const blob =
       params.format === 'image'
         ? await renderLiquidationImage(groupLiquidationImageLines(item))
         : (await buildGroupLiquidationPDF(item)).output('blob');
     files.push({ path, blob });
+    params.onProgress?.(index + 1, entries.length);
+    // Deja pintar el avance antes de la hoja siguiente.
+    await yieldToMain();
   }
   return { zipName: params.zipName, format: params.format, files };
 }
@@ -137,5 +141,19 @@ export async function downloadGroupLiquidationPDF(sheet: GroupLiquidationSheet) 
   downloadPdfBlob(
     doc.output('blob'),
     groupLiquidationFileName(sheet.group, sheet.date, 'pdf', sheet.special)
+  );
+}
+
+/**
+ * La misma hoja para "Imprimir": en el celular abre la hoja de compartir (si no
+ * se puede, la baja; cancelar no hace nada) y en la computadora la baja.
+ */
+export async function shareGroupLiquidationPDF(sheet: GroupLiquidationSheet) {
+  const doc = await buildGroupLiquidationPDF(sheet);
+  await shareFile(
+    doc.output('blob'),
+    groupLiquidationFileName(sheet.group, sheet.date, 'pdf', sheet.special),
+    undefined,
+    'application/pdf'
   );
 }

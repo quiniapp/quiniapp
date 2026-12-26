@@ -2,6 +2,7 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
+  DialogBody,
   DialogTitle,
   DialogDescription,
   DialogFooter,
@@ -18,6 +19,10 @@ interface BasicModalProps {
   className?: string;
   isCloseButton?: boolean;
   children?: React.ReactNode;
+  /** En celular el modal ocupa toda la pantalla. */
+  mobileFull?: boolean;
+  /** Botones fijos abajo, fuera del scroll. */
+  footer?: React.ReactNode;
 }
 
 const Modal = ({
@@ -28,20 +33,35 @@ const Modal = ({
   children,
   className,
   isCloseButton = false,
+  mobileFull = false,
+  footer,
 }: BasicModalProps) => {
   const descId = useId();
+  // Con pie o pantalla completa, solo el contenido scrollea
+  const fixedParts = mobileFull || !!footer;
   return (
     <Dialog open={isOpen} onOpenChange={(open: boolean) => !open && onClose()}>
-      <DialogContent className={cn(className)} aria-describedby={description ? descId : undefined}>
-        <DialogHeader>
+      <DialogContent
+        mobileFull={mobileFull}
+        className={cn(fixedParts && 'flex flex-col overflow-hidden', className)}
+        aria-describedby={description ? descId : undefined}
+      >
+        <DialogHeader className={cn(fixedParts && 'shrink-0 max-md:w-full max-md:pr-8')}>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription id={descId}>{description}</DialogDescription>}
         </DialogHeader>
 
-        <div className="py-4">{children}</div>
+        {fixedParts ? (
+          // w-full: algunos modales usan items-center y el cuerpo quedaría angosto
+          <DialogBody className="w-full py-4">{children}</DialogBody>
+        ) : (
+          <div className="py-4">{children}</div>
+        )}
+
+        {footer && <div className="w-full shrink-0 border-t pt-3">{footer}</div>}
 
         {isCloseButton && (
-          <DialogFooter>
+          <DialogFooter className={cn(fixedParts && 'w-full shrink-0')}>
             <DialogClose asChild>
               <button className="px-4 py-2 rounded" onClick={onClose}>
                 Cerrar

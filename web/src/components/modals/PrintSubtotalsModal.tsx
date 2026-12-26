@@ -22,6 +22,8 @@ import { fetchCurrentAccountDailySummary } from '@/hooks/fetchs/current-account/
 import { printSubtotalsDayTicket, printSubtotalsRangeTicket } from '@/functions/printTotalsTicket';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
 import { BACKEND_ROUTES } from '../../../routes/routes';
+import { MOBILE_TOUCH_FORM } from '@/lib/mobileForm';
+import { cn } from '@/lib/utils';
 import {
   useGetOrgExpenses,
   fetchOrgExpenses,
@@ -118,13 +120,14 @@ const PrintSubtotalsModal = ({
           toast.error('Sin datos para esa fecha.');
           return;
         }
-        await printSubtotalsDayTicket({
+        const delivered = await printSubtotalsDayTicket({
           data,
           date,
           orgName,
           groupName: selectedGroup?.name,
           expenses: freshExpenses.map((e) => ({ nombre: e.name, monto: e.amount })),
         });
+        if (!delivered) return;
       } else {
         const dailySummary = await fetchCurrentAccountDailySummary(
           dateFrom,
@@ -135,7 +138,7 @@ const PrintSubtotalsModal = ({
           toast.error('Sin datos para ese rango.');
           return;
         }
-        await printSubtotalsRangeTicket({
+        const delivered = await printSubtotalsRangeTicket({
           dailySummary,
           date_from: dateFrom,
           date_to: dateTo,
@@ -143,6 +146,7 @@ const PrintSubtotalsModal = ({
           groupName: selectedGroup?.name,
           percentage,
         });
+        if (!delivered) return;
       }
 
       toast.success('Ticket generado.');
@@ -156,7 +160,7 @@ const PrintSubtotalsModal = ({
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Exportar Subtotales" className="max-w-md">
-      <div className="space-y-4">
+      <div className={cn('space-y-4', MOBILE_TOUCH_FORM)}>
         <div className="space-y-2">
           <Label>Tipo de reporte</Label>
           <RadioGroup
@@ -225,6 +229,7 @@ const PrintSubtotalsModal = ({
                     type="button"
                     variant="ghost"
                     size="sm"
+                    className="max-md:min-w-11"
                     onClick={() => handleDeleteExpense(exp)}
                   >
                     <XIcon className="h-4 w-4" />
@@ -232,19 +237,19 @@ const PrintSubtotalsModal = ({
                 </div>
               ))}
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 max-md:flex-wrap">
                 <Input
                   placeholder="Nombre del gasto"
                   value={newExpenseName}
                   onChange={(e) => setNewExpenseName(e.target.value)}
-                  className="flex-1"
+                  className="flex-1 max-md:basis-full"
                 />
                 <Input
                   type="number"
                   placeholder="Monto"
                   value={newExpenseAmount}
                   onChange={(e) => setNewExpenseAmount(e.target.value)}
-                  className="w-28"
+                  className="w-28 max-md:flex-1"
                 />
                 <Button
                   type="button"
@@ -303,7 +308,7 @@ const PrintSubtotalsModal = ({
           </>
         )}
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex flex-col-reverse gap-2 pt-2 md:flex-row md:justify-end">
           <Button variant="outline" onClick={onClose} disabled={printing}>
             Cancelar
           </Button>

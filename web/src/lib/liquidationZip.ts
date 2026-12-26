@@ -75,9 +75,36 @@ export const quinielaLiquidationZipEntries = <T extends QuinielaZipSheet>(
   ).map(({ path, item }) => ({ path, item: item.sheet }));
 };
 
-/** ZIP comprimido; fflate se carga recién acá. Las rutas tienen que ser únicas. */
+export type LiquidationFormat = 'pdf' | 'image';
+
+/**
+ * Las rutas de las páginas de un pasador: la primera es la suya y desde la
+ * segunda se agrega ` (2)`, ` (3)`… `taken` son las rutas ya usadas en el ZIP
+ * (incluidas las de todos los pasadores): se saltean y se van sumando.
+ */
+export const liquidationPagePaths = (path: string, pages: number, taken: Set<string>) => {
+  const dot = path.lastIndexOf('.');
+  const paths = [path];
+  for (let page = 2, n = 2; page <= pages; page += 1, n += 1) {
+    let next = `${path.slice(0, dot)} (${n})${path.slice(dot)}`;
+    while (taken.has(next)) next = `${path.slice(0, dot)} (${(n += 1)})${path.slice(dot)}`;
+    taken.add(next);
+    paths.push(next);
+  }
+  return paths;
+};
+
+/**
+ * ZIP comprimido; fflate se carga recién acá. Las rutas tienen que ser únicas.
+ * Los PNG ya vienen comprimidos: van tal cual.
+ */
 export const zipFiles = async (files: { path: string; data: Uint8Array }[]) => {
   const { zipSync } = await import('fflate');
-  const out = zipSync(Object.fromEntries(files.map((f) => [f.path, f.data])), { level: 6 });
+  const out = zipSync(
+    Object.fromEntries(
+      files.map((f) => [f.path, [f.data, { level: f.path.endsWith('.png') ? 0 : 6 }]])
+    ),
+    { level: 6 }
+  );
   return new Blob([out], { type: 'application/zip' });
 };

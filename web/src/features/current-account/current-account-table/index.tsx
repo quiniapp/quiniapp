@@ -14,9 +14,12 @@ import {
 import SkeletonList from '@/components/skeletons/skeleton-list';
 import { Button } from '@/components/ui/button';
 import { ICurrentAccountEntityFront } from '@helper/types/current_account.type';
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Fragment, Suspense, useId, useMemo, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { USER_TYPE } from '@helper/types/user.type';
+import { ChevronDown } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { currency } from '@/lib/currency';
 
 // TODO: Mejoras en liquidación de cuenta corriente
 // 1. Agregar botón "Descargar" junto al botón "Liquidar" individual
@@ -35,13 +38,66 @@ interface CurrentAccountTableProps {
   isPending: boolean;
 }
 
-const currency = new Intl.NumberFormat('es-AR', {
-  style: 'currency',
-  currency: 'ARS',
-  maximumFractionDigits: 2,
-});
-
 const PAGE_SIZE = 30; // ⬅️ fácil de ajustar
+
+type Amounts = Pick<ICurrentAccountEntityFront, (typeof DETAIL_ROWS)[number][0] | 'total'>;
+
+const DETAIL_ROWS = [
+  ['pass', 'Pase'],
+  ['successes', 'Aciertos'],
+  ['claims', 'Reclamos'],
+  ['subtotal', 'Subtotal'],
+  ['previous_balance', 'Saldo Ant.'],
+  ['collections', 'Cobros'],
+  ['paid', 'Pagos'],
+  ['drag', 'Arrastre'],
+  ['leave', 'Deje'],
+] as const;
+
+/** Tarjeta de celular: nombre y total a la vista, el resto de los montos al desplegar. */
+const AmountsCard = ({
+  title,
+  amounts,
+  children,
+}: {
+  title: string;
+  amounts: Amounts;
+  children?: React.ReactNode;
+}) => {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+
+  return (
+    <div className="rounded-xl border p-3 bg-background/30">
+      <button
+        type="button"
+        className="flex w-full min-h-11 items-center gap-2 text-left"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="min-w-0 flex-1 break-words font-medium">{title}</span>
+        <span className="shrink-0 text-right">
+          <span className="block text-xs opacity-70">Total</span>
+          <span className="font-semibold tabular-nums">{currency.format(amounts.total || 0)}</span>
+        </span>
+        <ChevronDown className={cn('h-4 w-4 shrink-0', open && 'rotate-180')} />
+      </button>
+      <dl
+        id={id}
+        className={cn('mt-2 grid-cols-2 gap-x-4 gap-y-1 text-sm', open ? 'grid' : 'hidden')}
+      >
+        {DETAIL_ROWS.map(([key, label]) => (
+          <Fragment key={key}>
+            <dt className="opacity-70">{label}</dt>
+            <dd className="text-right tabular-nums">{currency.format(amounts[key] || 0)}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      {children}
+    </div>
+  );
+};
 
 const CurrentAccountTable = ({ data = [], isLoading, isPending }: CurrentAccountTableProps) => {
   const { role } = useAuth();
@@ -89,11 +145,10 @@ const CurrentAccountTable = ({ data = [], isLoading, isPending }: CurrentAccount
   }, [data, page]);
 
   const totalPages = Math.max(1, Math.ceil((data?.length || 0) / PAGE_SIZE));
-  console.log(role)
   return (
     <Box className="p-2 sm:p-3">
-      {/* --------- MOBILE CARDS (≤640) --------- */}
-      <div className="sm:hidden space-y-2">
+      {/* --------- MOBILE CARDS (<768) --------- */}
+      <div className="md:hidden space-y-2">
         {isLoading || isPending ? (
           <SkeletonList />
         ) : data.length === 0 ? (
@@ -106,62 +161,27 @@ const CurrentAccountTable = ({ data = [], isLoading, isPending }: CurrentAccount
             </Caption>
           </div>
         ) : (
-          paginated.map((account) => (
-            <div
-              key={account.current_account_id}
-              className="rounded-xl border p-3 bg-background/30"
-            >
-              <div className="flex items-center justify-between mb-2">
-                <div className="font-medium">{account.user_name}</div>
-                <div className="text-xs opacity-70">#{account.user_number}</div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-                <span className="opacity-70">Pase</span>
-                <span className="text-right">{currency.format(account.pass || 0)}</span>
-
-                <span className="opacity-70">Aciertos</span>
-                <span className="text-right">{currency.format(account.successes || 0)}</span>
-
-                <span className="opacity-70">Reclamos</span>
-                <span className="text-right">{currency.format(account.claims || 0)}</span>
-
-                <span className="opacity-70">Subtotal</span>
-                <span className="text-right">{currency.format(account.subtotal || 0)}</span>
-
-                <span className="opacity-70">Saldo Ant.</span>
-                <span className="text-right">{currency.format(account.previous_balance || 0)}</span>
-
-                <span className="opacity-70">Cobros</span>
-                <span className="text-right">{currency.format(account.collections || 0)}</span>
-
-                <span className="opacity-70">Pagos</span>
-                <span className="text-right">{currency.format(account.paid || 0)}</span>
-
-                <span className="opacity-70">Arrastre</span>
-                <span className="text-right">{currency.format(account.drag || 0)}</span>
-
-                <span className="opacity-70">Deje</span>
-                <span className="text-right">{currency.format(account.leave || 0)}</span>
-
-                <span className="opacity-70">Total</span>
-                <span className="text-right font-medium">
-                  {currency.format(account.total || 0)}
-                </span>
-              </div>
-
-              {role !== USER_TYPE.ADMIN && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full mt-3"
-                  onClick={() => handleClick(account)}
-                >
-                  Liquidar
-                </Button>
-              )}
-            </div>
-          ))
+          <>
+            <AmountsCard title="Total General" amounts={totals} />
+            {paginated.map((account) => (
+              <AmountsCard
+                key={account.current_account_id}
+                title={`#${account.user_number} ${account.user_name}`}
+                amounts={account}
+              >
+                {role !== USER_TYPE.ADMIN && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full mt-2 min-h-11"
+                    onClick={() => handleClick(account)}
+                  >
+                    Liquidar
+                  </Button>
+                )}
+              </AmountsCard>
+            ))}
+          </>
         )}
 
         {/* paginación mobile */}
@@ -170,6 +190,7 @@ const CurrentAccountTable = ({ data = [], isLoading, isPending }: CurrentAccount
             <Button
               variant="outline"
               size="sm"
+              className="min-h-11"
               disabled={page === 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
@@ -181,6 +202,7 @@ const CurrentAccountTable = ({ data = [], isLoading, isPending }: CurrentAccount
             <Button
               variant="outline"
               size="sm"
+              className="min-h-11"
               disabled={page === totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             >
@@ -188,54 +210,18 @@ const CurrentAccountTable = ({ data = [], isLoading, isPending }: CurrentAccount
             </Button>
           </div>
         )}
-
-        {/* totales mobile */}
-        {data.length > 0 && (
-          <div className="rounded-xl border p-3 mt-2 bg-background/30">
-            <div className="font-medium mb-1">Total General</div>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-              <span className="opacity-70">Pase</span>
-              <span className="text-right">{currency.format(totals.pass)}</span>
-
-              <span className="opacity-70">Aciertos</span>
-              <span className="text-right">{currency.format(totals.successes)}</span>
-
-              <span className="opacity-70">Reclamos</span>
-              <span className="text-right">{currency.format(totals.claims)}</span>
-
-              <span className="opacity-70">Subtotal</span>
-              <span className="text-right">{currency.format(totals.subtotal)}</span>
-
-              <span className="opacity-70">Saldo Ant.</span>
-              <span className="text-right">{currency.format(totals.previous_balance)}</span>
-
-              <span className="opacity-70">Cobros</span>
-              <span className="text-right">{currency.format(totals.collections)}</span>
-
-              <span className="opacity-70">Pagos</span>
-              <span className="text-right">{currency.format(totals.paid)}</span>
-
-              <span className="opacity-70">Arrastre</span>
-              <span className="text-right">{currency.format(totals.drag)}</span>
-
-              <span className="opacity-70">Deje</span>
-              <span className="text-right">{currency.format(totals.leave)}</span>
-
-              <span className="opacity-70">Total</span>
-              <span className="text-right font-medium">{currency.format(totals.total)}</span>
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* --------- DESKTOP TABLE (≥640) --------- */}
-      <div className="hidden sm:block">
+      {/* --------- DESKTOP TABLE (≥768) --------- */}
+      <div className="hidden md:block">
         {/* contenedor con scroll horizontal y header sticky */}
         <div className="w-full overflow-x-auto rounded-2xl border">
           <Table className="overflow-hidden rounded-[16px_16px_0_0]">
             <TableHeader className="border sticky top-0 z-10 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
               <TableRow>
-                {role !== USER_TYPE.ADMIN &&  <TableHead className="whitespace-nowrap">Liquidar</TableHead>}
+                {role !== USER_TYPE.ADMIN && (
+                  <TableHead className="whitespace-nowrap">Liquidar</TableHead>
+                )}
                 <TableHead className="whitespace-nowrap">Número</TableHead>
                 <TableHead className="whitespace-nowrap">Nombre</TableHead>
                 <TableHead className="text-right whitespace-nowrap">Pase</TableHead>
@@ -275,11 +261,13 @@ const CurrentAccountTable = ({ data = [], isLoading, isPending }: CurrentAccount
               ) : (
                 paginated.map((account) => (
                   <TableRow key={account.current_account_id}>
-                    {role !== USER_TYPE.ADMIN && <TableCell>
-                      <Button variant="outline" size="sm" onClick={() => handleClick(account)}>
-                        Liquidar
-                      </Button>
-                    </TableCell>}
+                    {role !== USER_TYPE.ADMIN && (
+                      <TableCell>
+                        <Button variant="outline" size="sm" onClick={() => handleClick(account)}>
+                          Liquidar
+                        </Button>
+                      </TableCell>
+                    )}
                     <TableCell>{account.user_number}</TableCell>
                     <TableCell className="max-w-[220px] truncate">{account.user_name}</TableCell>
 
@@ -383,4 +371,3 @@ export default CurrentAccountTable;
 const UserCurrentAccountModal = React.lazy(
   () => import('../../../components/modals/UserCurrentAccountModal')
 );
-

@@ -1,6 +1,8 @@
 import type { jsPDF } from 'jspdf';
 import type { Styles, UserOptions } from 'jspdf-autotable';
 import { IPollaCurrentAccountEntityFront } from '@helper/polla/types/game.type';
+import { isMobileDevice } from '../printPdf';
+import { downloadFiles, shareFiles } from '../shareFiles';
 
 /**
  * Base común de los PDFs de la cuenta corriente. Mismas convenciones que
@@ -106,12 +108,27 @@ export function buildColumnStyles(params: {
   };
 }
 
+/** En el celular el iframe no imprime de forma confiable: se comparte el PDF, o se descarga. */
+async function sharePDF(blob: Blob, filename: string) {
+  const name = /\.pdf$/i.test(filename) ? filename : `${filename}.pdf`;
+  const files = [new File([blob], name, { type: 'application/pdf' })];
+  const result = await shareFiles(files);
+  // 'blocked': Safari pide un toque nuevo si armar el PDF tardó.
+  if (result === 'blocked') downloadFiles(files);
+  return result !== 'cancelled';
+}
+
 /**
- * Abre el diálogo de impresión. Cambia `document.title` mientras tanto para que
- * el navegador lo use como nombre sugerido al guardar como PDF.
+ * Entrega el PDF. En el celular lo comparte (ver `sharePDF`) y resuelve al
+ * terminar. En la computadora abre el diálogo de impresión y resuelve sin esperar
+ * a que se cierre; cambia `document.title` mientras tanto para que el navegador
+ * lo use como nombre sugerido al guardar como PDF.
+ *
+ * `false` solo si se canceló el compartir: no hay que avisar éxito ni cerrar nada.
  */
-export function openPDFPrintDialog(doc: jsPDF, filename: string) {
+export async function openPDFPrintDialog(doc: jsPDF, filename: string): Promise<boolean> {
   const blob = doc.output('blob');
+  if (isMobileDevice()) return sharePDF(blob, filename);
   const url = URL.createObjectURL(blob);
   const iframe = document.createElement('iframe');
   iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
@@ -130,6 +147,7 @@ export function openPDFPrintDialog(doc: jsPDF, filename: string) {
     iframe.contentWindow?.addEventListener('afterprint', cleanup);
     iframe.contentWindow?.print();
   };
+  return true;
 }
 
 /**

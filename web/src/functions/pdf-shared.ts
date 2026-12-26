@@ -1,9 +1,14 @@
 'use client';
 
 import { ICurrentAccountEntityFront } from '@helper/types/current_account.type';
+import { isMobileDevice } from './isMobileDevice';
+import { downloadFiles, shareFiles } from './shareFiles';
 
 const BASE_LINE = 0.15;
-export const BORDER_CELL = { lineWidth: BASE_LINE, lineColor: [0, 0, 0] as [number, number, number] };
+export const BORDER_CELL = {
+  lineWidth: BASE_LINE,
+  lineColor: [0, 0, 0] as [number, number, number],
+};
 export const BORDER_TABLE = {
   tableLineWidth: BASE_LINE,
   tableLineColor: [0, 0, 0] as [number, number, number],
@@ -44,7 +49,11 @@ export function buildBaseStyles(BASE_FONT: number, CELL_PAD: number) {
 }
 
 /** Anchos para tablas con col Número + col Nombre + N cols numéricas */
-export function buildTwoColAccountWidths(available: number, minMoneyCol: number, MONEY_COL_COUNT = 10) {
+export function buildTwoColAccountWidths(
+  available: number,
+  minMoneyCol: number,
+  MONEY_COL_COUNT = 10
+) {
   const NUMBER_COL = 16;
   const MIN_NAME = 24;
   let moneyColWidth = Math.ceil(minMoneyCol);
@@ -59,7 +68,10 @@ export function buildTwoColAccountWidths(available: number, minMoneyCol: number,
     if (leftover > 0) nameColWidth += leftover;
   } else {
     const deficit = -leftover;
-    moneyColWidth = Math.max(Math.ceil(minMoneyCol), moneyColWidth - Math.ceil(deficit / MONEY_COL_COUNT));
+    moneyColWidth = Math.max(
+      Math.ceil(minMoneyCol),
+      moneyColWidth - Math.ceil(deficit / MONEY_COL_COUNT)
+    );
     nameColWidth = Math.max(MIN_NAME, available - NUMBER_COL - moneyColWidth * MONEY_COL_COUNT);
   }
 
@@ -67,7 +79,11 @@ export function buildTwoColAccountWidths(available: number, minMoneyCol: number,
 }
 
 /** Anchos para tablas con col Fecha + N cols numéricas */
-export function buildDateColAccountWidths(available: number, minMoneyCol: number, MONEY_COL_COUNT = 10) {
+export function buildDateColAccountWidths(
+  available: number,
+  minMoneyCol: number,
+  MONEY_COL_COUNT = 10
+) {
   const DATE_COL = 22;
   let moneyColWidth = Math.ceil(minMoneyCol);
   let used = DATE_COL + moneyColWidth * MONEY_COL_COUNT;
@@ -82,9 +98,27 @@ export function buildDateColAccountWidths(available: number, minMoneyCol: number
   return { dateColWidth: DATE_COL + Math.max(0, leftover), moneyColWidth };
 }
 
-/** Abre el diálogo de impresión. Cambia document.title temporalmente para que Chrome lo use como nombre de archivo sugerido al guardar como PDF. */
-export function openPDFPrintDialog(doc: any, filename: string) {
+/** En el celular el iframe no imprime de forma confiable: se comparte el PDF, o se descarga. */
+async function sharePDF(blob: Blob, filename: string) {
+  const name = /\.pdf$/i.test(filename) ? filename : `${filename}.pdf`;
+  const files = [new File([blob], name, { type: 'application/pdf' })];
+  const result = await shareFiles(files);
+  // 'blocked': Safari pide un toque nuevo si armar el PDF tardó.
+  if (result === 'blocked') downloadFiles(files);
+  return result !== 'cancelled';
+}
+
+/**
+ * Entrega el PDF. En el celular lo comparte (ver `sharePDF`) y resuelve al
+ * terminar. En la computadora abre el diálogo de impresión y resuelve sin esperar
+ * a que se cierre; cambia document.title temporalmente para que Chrome lo use
+ * como nombre de archivo sugerido al guardar como PDF.
+ *
+ * `false` solo si se canceló el compartir: no hay que avisar éxito ni cerrar nada.
+ */
+export async function openPDFPrintDialog(doc: any, filename: string): Promise<boolean> {
   const blob = doc.output('blob');
+  if (isMobileDevice()) return sharePDF(blob, filename);
   const url = URL.createObjectURL(blob);
   const iframe = document.createElement('iframe');
   iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
@@ -103,6 +137,7 @@ export function openPDFPrintDialog(doc: any, filename: string) {
     iframe.contentWindow?.addEventListener('afterprint', cleanup);
     iframe.contentWindow?.print();
   };
+  return true;
 }
 
 export const computeTotals = (rows: ICurrentAccountEntityFront[]) =>
@@ -119,5 +154,16 @@ export const computeTotals = (rows: ICurrentAccountEntityFront[]) =>
       drag: acc.drag + (it.drag || 0),
       leave: acc.leave + (it.leave || 0),
     }),
-    { pass: 0, successes: 0, claims: 0, subtotal: 0, previous_balance: 0, collections: 0, paid: 0, total: 0, drag: 0, leave: 0 }
+    {
+      pass: 0,
+      successes: 0,
+      claims: 0,
+      subtotal: 0,
+      previous_balance: 0,
+      collections: 0,
+      paid: 0,
+      total: 0,
+      drag: 0,
+      leave: 0,
+    }
   );

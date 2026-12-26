@@ -1,13 +1,9 @@
 'use client';
 
-import dayjs from 'dayjs';
 import type { ICurrentAccountEntityFront } from '@helper/types/current_account.type';
 import type { IBetEntityFront } from '@helper/types/bet.type';
-import { betPlaceDictionary } from '@helper/functions/betPlaceDictionary';
+import { slipAmountRows, slipBetCells, slipDate, type SlipAmount } from '@/lib/liquidationSlip';
 import { LIQUIDATION_GAME_PREFIX } from '@/lib/liquidationZip';
-
-const money = (n?: number | null) =>
-  Number(n ?? 0).toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
 async function getPDFDeps() {
   const { default: jsPDF } = await import('jspdf');
@@ -35,11 +31,7 @@ export async function buildUserSlipPDF(opts: UserSlipOptions) {
   const usableW = pageW - margin.left - margin.right;
   const col3 = usableW / 3;
 
-  const dateStr = opts.date
-    ? dayjs(opts.date).format('D/M/YYYY')
-    : account?.date
-      ? dayjs(account.date).format('D/M/YYYY')
-      : dayjs().format('D/M/YYYY');
+  const dateStr = slipDate(opts.date, account.date);
 
   // ===== Encabezado (3 columnas en una línea) =====
   doc.setFontSize(11);
@@ -53,24 +45,9 @@ export async function buildUserSlipPDF(opts: UserSlipOptions) {
   doc.line(margin.left, 18, margin.left + usableW, 18);
 
   // ===== Bloque 3x4 =====
-  const block1Rows = [
-    [
-      `Pase: ${money(account.pass)}`,
-      `Aciertos: ${money(account.successes)}`,
-      `Reclamos: ${money(account.claims)}`,
-    ],
-    [
-      `Subtotal: ${money(account.subtotal)}`,
-      `Saldo: ${money(account.previous_balance)}`,
-      `Cobre: ${money(account.collections)}`,
-    ],
-    [`Pague: ${money(account.paid)}`, account?.leave ? `Deje: ${account.leave}` : '', ''],
-    [
-      `Comision: ${money(account.cashier_commission)}`,
-      `Deja: ${money(account.revenue)}`,
-      `Gastos: ${money(account.bills)}`,
-    ],
-  ];
+  const amounts = slipAmountRows(account);
+  const text = (c: SlipAmount | null) => (c ? `${c.label}: ${c.value}` : '');
+  const block1Rows = amounts.top.map((row) => row.map(text));
 
   autoTable(doc, {
     startY: 22,
@@ -92,13 +69,7 @@ export async function buildUserSlipPDF(opts: UserSlipOptions) {
   doc.line(margin.left, y + 4, margin.left + usableW, y + 4);
 
   // ===== Bloque "Deja | Subtotal | Debe" (1 fila, 3 columnas) =====
-  const block2Row = [
-    [
-      `Deja: ${money(account.revenue)}`,
-      `Subtotal: ${money(account.subtotal)}`,
-      `${account.total > 0 ? 'Debe' : 'Cobra'}: ${money(Math.abs(account.total))}`, // si preferís otro cálculo, reemplazá por el valor correcto
-    ],
-  ];
+  const block2Row = [amounts.bottom.map(text)];
 
   autoTable(doc, {
     startY: y + 8,
@@ -125,15 +96,7 @@ export async function buildUserSlipPDF(opts: UserSlipOptions) {
 
   // ===== Tabla de aciertos =====
   const head = [['Jugada', 'Tipo', 'Monto', 'Quiniela', 'Turno', 'Aciertos', 'Premio']];
-  const body = bets.map((b) => [
-    String(b.number ?? ''),
-    String(betPlaceDictionary[b.place] ?? ''),
-    money(b.amount),
-    String(b.lottery?.name ?? ''),
-    String(b.schedule?.name ?? ''),
-    String(b.hits ?? 0),
-    money(b.prize),
-  ]);
+  const body = bets.map((b) => [...slipBetCells(b)]);
 
   // pesos → anchos proporcionales similares a la imagen
   const w = [1.6, 1.2, 0.9, 1.2, 0.8, 0.9, 1.0];

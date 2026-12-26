@@ -4,6 +4,50 @@ All notable changes to the Polla Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-25 (compartir liquidaciones y campos de celular)
+
+- **`functions/printPdf.ts`** (`shareFile`): sin texto se comparte solo el archivo, tampoco el título. WebKit lo agrega como texto y en iOS WhatsApp descarta los archivos que vienen con texto. Los tickets, que sí llevan texto, siguen igual. Test: `__tests__/current-account/liquidation-delivery.test.ts`.
+- **Grupos, "Imprimir"** (`features/current-account/edition/GroupEditionAccounts.tsx`): el botón de la confirmación dice "Continuar igual" (antes "Descargar igual") y el error, "No se pudo generar la liquidación"; en el celular la hoja se comparte, no se descarga.
+- Por debajo de 768px, las fechas de los reportes de cuenta corriente (`DateField` en `dialogs/shared.tsx`) y los campos de "Editar cobros y pagos" (`history/EditDayPaymentsDialog.tsx`) usan texto de 16px y miden 44px.
+
+### Fixed - 2026-12-25 (títulos largos en los diálogos de cuenta corriente)
+
+- **Títulos de Liquidar grupo, Gastos y Movimientos del grupo (`features/current-account/edition/GroupEditionAccounts.tsx`, `GroupMovementsDialog.tsx`) y de Generar liquidación (`GenerateEditionLiquidationDialog.tsx`)**: un nombre de grupo o de edición largo y sin espacios quedaba cortado desde 768px (el diálogo no scrollea hacia los costados). Ahora baja de renglón.
+
+### Fixed - 2026-12-25 (detalles de celular en cuentas corrientes)
+
+Por debajo de 768px; en desktop las posiciones y los tamaños no cambian.
+
+- **`lib/mobileForm.ts`** (nuevo): los campos de montos, porcentajes y texto de los diálogos y tarjetas de cuenta corriente (Generar liquidación, Cobros del grupo, Movimientos del pasador y del grupo, % del capitalista y Gastos) usan texto de 16px (iOS ya no hace zoom) y miden 44px. Los botones de al lado (p. ej. "Liquidar grupo"), el selector PDF/Imagen y las casillas responden en 44px.
+- **`components/ui/dialog.tsx`**: la X de los modales responde en 44x44 sin moverse.
+- **`features/current-account/edition/EditionReportDialog.tsx`**: en "Varias ediciones" los títulos largos terminan con "…" (en todos los tamaños).
+- **Grupos, "Imprimir"**: en el celular abre la hoja de compartir con el PDF (si no se puede, lo baja; cancelar no hace nada) en vez de bajarlo directo (`shareGroupLiquidationPDF` en `functions/current-account/groupLiquidationPDF.ts`).
+- **"Imprimir"** (Grupos y el historial de grupos por fecha): mientras trabaja queda deshabilitado y un segundo toque no repite (`functions/singleFlight.ts`, `hooks/useSingleFlight.ts`). Tests: `__tests__/current-account/group-print.test.ts`.
+- **`functions/current-account/liquidationImage.ts`**: suelta la memoria del canvas apenas genera la imagen.
+
+### Changed - 2026-12-25 (progreso y resultado al exportar liquidaciones)
+
+- **Exportar liquidación** (pasadores por edición y por días) y **Exportar liquidaciones** (grupos): el botón muestra `Preparando 3 de 23…` mientras arma los archivos (con uno solo queda `Exportando…`) y lo anuncia a los lectores de pantalla. Al terminar avisa `Liquidaciones compartidas` o `ZIP descargado: buscalo en Descargas`.
+- Cancelar la hoja de compartir del ZIP ya no cierra el diálogo: queda con lo elegido y el botón `Compartir`, como ya pasaba con las imágenes.
+- Mientras exporta no se cambia la selección (tildes, grupo, alcance, fechas, ediciones) ni se cierra el diálogo. `Compartir` no reenvía archivos de una selección anterior, y si la pantalla se cierra a mitad (botón atrás) no se comparte ni se avisa (`functions/current-account/deliveryGuard.ts`).
+- El ZIP que se baja solo al liquidar grupos también avisa `Liquidaciones compartidas` o `ZIP descargado: buscalo en Descargas`.
+- **`functions/printPdf.ts`** (`shareFile`, `sharePdf`): devuelven `'shared' | 'downloaded' | 'cancelled'`; `text` es opcional. Las liquidaciones se comparten sin texto (en iOS, con texto, WhatsApp descarta el archivo).
+- **`functions/current-account/liquidationDelivery.ts`** (`deliverLiquidation`): `'done'` pasa a `'shared'` o `'downloaded'`. `prepareLiquidationSlips` y `prepareGroupLiquidations` suman `onProgress`, y `useLiquidationDelivery` suma `progress`. Tests: `__tests__/current-account/liquidation-delivery.test.ts`.
+
+### Fixed - 2026-12-25 (partes en PDF en el celular)
+
+- **`functions/current-account/pdf-shared.ts`** (`openPDFPrintDialog`): en el celular, el parte diario (de pasadores y de grupos), los resúmenes, Cobros y Pagos, Subtotales y el ticket de liquidación de grupo ya no imprimen desde un iframe oculto (no era confiable): abren la hoja de compartir con el PDF, o lo descargan si el navegador no deja. En la computadora sigue el diálogo de impresión. Ahora devuelve `Promise<boolean>` y el botón queda deshabilitado hasta la entrega. Si se cancela la hoja de compartir, los diálogos de reportes (`ReportDialogs`, `EditionReportDialog` y el parte de grupos por rango) quedan abiertos con lo elegido. Tests: `__tests__/current-account/pdf-delivery.test.ts`.
+
+### Changed - 2026-12-25 (cuentas corrientes y modales en el celular)
+
+Cambios por debajo de 768px; en desktop las posiciones y anchos no cambian.
+
+- **`components/ui/dialog.tsx`**: todos los modales tienen alto máximo (`100dvh - 2rem`) y scroll. Nueva prop `mobileFull` en `DialogContent` (en celular ocupa toda la pantalla) y componente `DialogBody` para el contenido con scroll propio, con el título y el pie fijos.
+- **Modales de cuenta corriente** (Generar liquidación y sus diferencias, Exportar, reportes de la edición, Movimientos del pasador y del grupo, Liquidar grupo y seleccionados, Gastos del grupo): pantalla completa en celular. Con la ventana baja (celular acostado) scrollea todo el cuerpo y no solo la lista.
+- **Tarjetas en celular** donde había tabla: diferencias al generar la liquidación (viejo y nuevo lado a lado), "Liquidar seleccionados" (con el % editable), liquidaciones de grupo de la edición e historial de grupos. Componente nuevo `components/CardFields.tsx`.
+- **`features/current-account/edition/EditionAccountDetail.tsx`**: a la vista queda "Exportar liquidación" y los otros reportes pasan a "Más acciones" (`components/MoreActions.tsx`, nuevo). La tarjeta del pasador es compacta: nombre y Debe arriba y una línea Pase · Comisión · Reclamos · Subtotal · Cobros · Pagos (Comisión y Reclamos solo si no son cero; `cashierCardFields` en `lib/editionAccount.ts`).
+- **`features/users/index.tsx`**: el modal de alta no recorta la lista del buscador de pasadores cuando la ventana es alta.
+
 ### Fixed - 2026-12-15 (errores de tipos del proxy en el build de Vercel)
 
 - **`api/api-proxy.ts`**: `/// <reference types="node" />` al principio. TypeScript 6 ya no incluye `@types/node` por defecto y Vercel compila la función con `tsconfig.json` de la app, que no lo pide: el log de cada build mostraba 13 `TS2591` (`process`, `Buffer`, `node:http`). No cortaban el build ni cambiaban el código generado. Verificado con los diagnósticos del archivo con TypeScript 6.0.3: 13 errores antes, 0 después.

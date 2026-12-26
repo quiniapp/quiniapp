@@ -6,6 +6,8 @@ import { useCreateExpense } from '@/hooks/mutations/usePollaMutations';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MOBILE_TOUCH_FORM } from '@/lib/mobileForm';
+import { cn } from '@/lib/utils';
 import { ExpenseItems } from '../dialogs/shared';
 
 /**
@@ -55,7 +57,7 @@ export const EditionExpensesEditor = ({
   };
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className={cn('flex flex-col gap-2', MOBILE_TOUCH_FORM)}>
       <Label>Gastos de la edición</Label>
       <ExpenseItems expenses={expenses} organizationId={organizationId} />
       <div className="flex gap-2">
@@ -77,6 +79,7 @@ export const EditionExpensesEditor = ({
           type="button"
           variant="outline"
           size="icon"
+          className="max-md:size-11 max-md:shrink-0"
           aria-label="Agregar gasto"
           onClick={handleAdd}
           disabled={isPending}

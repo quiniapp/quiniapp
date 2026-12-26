@@ -7,7 +7,12 @@ import {
 import { summaryRowLabel } from '@/functions/current-account/accountTablePDF';
 import { rangeRowLines, ticketTitleLine } from '@/functions/current-account/totalsTicket';
 import { filterByGroup, pickedVisible } from '@/lib/cashierPick';
-import { groupAccountOutdated, groupSplit, owedWord } from '@/lib/editionAccount';
+import {
+  cashierCardFields,
+  groupAccountOutdated,
+  groupSplit,
+  owedWord,
+} from '@/lib/editionAccount';
 
 const totals = (date: string): IPollaCurrentAccountDailyTotals => ({
   date,
@@ -115,6 +120,18 @@ describe('Debe o Cobra', () => {
   it('positivo: Debe', () => expect(owedWord(150)).toBe('Debe'));
   it('negativo: Cobra', () => expect(owedWord(-20)).toBe('Cobra'));
   it('acepta el monto como texto', () => expect(owedWord('-0.01')).toBe('Cobra'));
+});
+
+describe('Tarjeta del pasador: qué montos muestra la línea', () => {
+  const labels = (cashier_commission: number, claims: number) =>
+    cashierCardFields({ cashier_commission, claims }).map(([, label]) => label);
+
+  it('en cero, ni Comisión ni Reclamos', () =>
+    expect(labels(0, 0)).toEqual(['Pase', 'Subtotal', 'Cobros', 'Pagos']));
+  it('solo con comisión, entra en el orden de la tabla', () =>
+    expect(labels(300, 0)).toEqual(['Pase', 'Comisión', 'Subtotal', 'Cobros', 'Pagos']));
+  it('un reclamo negativo también se muestra', () =>
+    expect(labels(0, -50)).toEqual(['Pase', 'Reclamos', 'Subtotal', 'Cobros', 'Pagos']));
 });
 
 describe('Liquidación del grupo: total para el admin y para el capitalista', () => {

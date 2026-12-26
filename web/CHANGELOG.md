@@ -4,6 +4,73 @@ All notable changes to the Web workspace are documented in this file.
 
 ## [Unreleased]
 
+### Fixed - 2026-12-25 (resultado al generar y liquidar)
+
+- **`hooks/mutations/current-account/useBulkUpdateCurrentAccount.ts`** ("Generar liquidaciones"): leía `data.failed`, pero la API responde `data.result.failed`. Al generar bien no avisaba ni cerraba, y las cuentas fallidas no se informaban. Una respuesta sin `result` ahora es un error, no un éxito.
+- **`components/modals/UserCurrentAccountModal.tsx`** ("Liquidar"): se cerraba antes de saber si había guardado, y si fallaba se perdía lo escrito sin aviso. Ahora se cierra al guardar; con un error avisa y queda abierto con los montos.
+- En los dos:
+  - Mientras se envía no se cierra (X, Escape, tocar afuera, Cancelar) ni se editan los campos, y un doble toque envía una sola vez.
+  - Con un error dice "No se pudo confirmar si se guardó. Revisá la cuenta corriente antes de repetir." y vuelve a pedir las cuentas, porque el servidor pudo haber guardado.
+  - Sin conexión falla en el momento (`networkMode: 'always'`); antes el envío quedaba en pausa y salía solo al volver la conexión.
+  - Los avisos los da el hook, así salen aunque se haya cambiado de pantalla. Tests: `src/__tests__/liquidation-save.test.ts`.
+- **`components/modals/GenerateLiquitationModal.tsx`**: en el celular el total del pie se llama "Total actual", porque no cambia con lo que se escribe.
+- **`features/groups/index.tsx`** ("Asignar Usuario"): un nombre de grupo largo y sin espacios ya no ensancha el diálogo.
+
+### Fixed - 2026-12-25 (detalles de celular en liquidaciones y grupos)
+
+- **`components/modals/GenerateLiquitationModal.tsx`**:
+  - En la tabla de desktop, un nombre largo baja de renglón (tope de 160px) y ya no deja Pagos, Total, Arrastre y Deje fuera de la vista. Con nombres cortos la tabla no cambia.
+  - En el celular, "Liquidar todos los dejes" y "Descontar del subtotal" tienen 44px de alto.
+  - Si falla la consulta de cuentas dice "No se pudieron cargar las cuentas" en vez de "No hay cuentas para liquidar".
+  - Con una sola cuenta fallida: "No se pudo actualizar 1 cuenta".
+- **Montos** en las tarjetas y el Total del celular de Generar, y en la lista de Exportar (también en desktop): mismo formato que la cuenta corriente (`$ 11.720.048,00`, `-$ 845.210,00`). El formateador pasó a **`lib/currency.ts`** (nuevo). Test: `src/__tests__/currency.test.ts`.
+- **`components/ui/dialog.tsx`**: en el celular la X de cerrar tiene un área táctil de 44×44, sin mover el ícono. En "Nueva Organización" (`features/organizations/index.tsx`) el encabezado gana margen para que el título no quede debajo.
+- **`components/modals/ReorderLotteriesModal.tsx`**: a 360 y 390px el diálogo se corría unos píxeles hacia los costados.
+- **`features/groups/index.tsx`**: "Asignar Usuario" no entraba en el celular y "Cerrar" quedaba fuera de la pantalla. Ahora ocupa toda la pantalla y scrollea solo la lista. En desktop cambia el aspecto: el nombre baja de renglón y "Asignar" queda a la vista (antes había que correr el diálogo hacia el costado).
+- **`PrintTotalsModal`, `PrintSubtotalsModal`**: en el celular, la X que borra un gasto tiene 44px de ancho.
+
+### Added - 2026-12-25 (liquidaciones en imagen y avance del exporte)
+
+- **`features/current-account/dialogs/ExportLiquidationsDialog.tsx`**: selector `Formato: PDF | Imagen` (PDF por defecto). El botón dice `Exportar 3 imágenes` / `Exportar 3 PDFs` y, mientras exporta, `Preparando 3 de 23…` (cuenta pasadores; se anuncia a lectores de pantalla) con el botón y el selector deshabilitados. En ventanas de poca altura (teléfono apaisado) scrollea el diálogo entero; antes quedaban cosas recortadas.
+- **`lib/liquidationImageLines.ts`** y **`functions/liquidationImage.ts`** (nuevos): la liquidación de un pasador como PNG, con las mismas filas y montos que el PDF. De a 20 aciertos por imagen (`… (2).png`), cada una con número y nombre. El dibujo es copia del de la Polla. Tests: `src/__tests__/liquidation-image.test.ts`, `export-liquidacion.test.ts`.
+- **`lib/liquidationZip.ts`**: los PNG van al ZIP sin recomprimir.
+
+### Changed - 2026-12-25 (aviso al exportar liquidaciones)
+
+- **`features/current-account/handlers/exportLiquidacion.ts`**: un solo aviso, `ZIP compartido` o `ZIP descargado: buscalo en Descargas` (antes `Liquidaciones exportadas.`). Cede el hilo entre pasadores para que se vea el avance.
+- **`lib/liquidationSlip.ts`**: las filas de montos y de aciertos de la hoja salen de acá, para el PDF y la imagen. El PDF no cambia.
+
+### Fixed - 2026-12-25 (partes en PDF en el celular)
+
+- **`functions/pdf-shared.ts`** (`openPDFPrintDialog`): en el celular, Diario, Cobros y Pagos, Subtotales y Resumen ya no imprimen desde un iframe oculto (no era confiable): abren la hoja de compartir con el PDF, o lo descargan si el navegador no deja. En la computadora sigue el diálogo de impresión. Ahora devuelve `Promise<boolean>` (`false` solo si se cancela el compartir) y el botón queda deshabilitado hasta la entrega.
+- **`PrintTotalsModal`, `PrintDailySummaryModal`, `PrintSubtotalsModal`**: si se cancela la hoja de compartir no muestran el aviso de éxito y el modal queda abierto con lo cargado.
+- **`functions/isMobileDevice.ts`** (nuevo): sale de `handlers/exportLiquidacion.ts`. Tests: `src/__tests__/pdf-delivery.test.ts`.
+
+### Changed - 2026-12-25 (cuenta corriente en el celular)
+
+Cambios por debajo de 768px; en desktop la página se ve igual.
+
+- **`features/current-account/index.tsx`**: quedan a la vista Generar Liquidación (si no es ADMIN), Exportar Liquidación y Actualizar; Diario, Cobros y Pagos, Resumen y Subtotales pasan a "Más acciones".
+- **`components/more-actions.tsx`** (nuevo): `MoreActions`, las acciones secundarias detrás de un botón en celular.
+- **`features/current-account/current-account-table/index.tsx`**: cada tarjeta muestra número, nombre, Total y Liquidar, y despliega el resto de los montos al tocarla. El Total General pasa arriba de la lista. Las tarjetas se usan ahora también entre 640 y 767px. Se borró un `console.log` del rol.
+- **`components/modals/UserCurrentAccountModal.tsx`** ("Liquidar"): pantalla completa, botones fijos al pie, campos en dos columnas y las tablas de tickets y aciertos sin scroll propio. El contenido se monta al abrir (antes un `return null` antes de los hooks daba un error interno de React).
+- **`features/current-account/dialogs/ExportLiquidationsDialog.tsx`**: pantalla completa, con título y botones fijos.
+- **`PrintTotalsModal`, `PrintDailySummaryModal`, `PrintSubtotalsModal`**: botones a todo el ancho y controles de 44px con texto de 16px (`lib/mobileForm.ts`).
+- **`components/button/IconButton.tsx`**: prop `form`, para enviar un formulario desde fuera de él.
+
+### Fixed - 2026-12-25 (generar liquidación en el celular)
+
+- **`components/modals/GenerateLiquitationModal.tsx`**: en el celular era una tabla de 12 columnas más alta que la pantalla, con el título y los botones inalcanzables. Ahora ocupa toda la pantalla y por debajo de 768px muestra una tarjeta por cuenta (Reclamos, Cobros y Pagos con campos de 44px y texto de 16px, para que iOS no haga zoom). Los botones quedan fijos abajo, en el celular con el total arriba. En desktop sigue la tabla.
+  - El botón muestra "Generando…" y se deshabilita mientras se envía o si no hay cuentas.
+  - Antes un error no avisaba nada y un fallo parcial mostraba "Calculado correctamente". Ahora avisa en los dos casos y, con cuentas fallidas, el modal queda abierto.
+  - Un monto que no es un número se marca y no se envía nada (antes se mandaba 0).
+- **`lib/liquidationInputs.ts`** (nuevo): `buildLiquidationPayload` arma el envío solo con los campos tocados; `editPayloadObject` se mudó acá. Tests: `src/__tests__/liquidation-inputs.test.ts`.
+
+### Changed - 2026-12-25 (modales en el celular)
+
+- **`components/ui/dialog.tsx`**: todos los modales tienen alto máximo (`100dvh - 2rem`) y scroll, así ninguno queda fuera de la pantalla con el título y los botones inalcanzables. Nueva prop `mobileFull` en `DialogContent` (por debajo de 768px ocupa toda la pantalla; en desktop sigue centrado) y componente `DialogBody` para el contenido con scroll propio.
+- **`components/modals/custom-modal.tsx`**: props `mobileFull` y `footer`. Con cualquiera de las dos, el título y el pie quedan fijos y solo scrollea el contenido. Sin ellas el marcado no cambia. Las usan Generar liquidaciones y Liquidar.
+
 ### Fixed - 2026-12-15 (errores de tipos del proxy en el build de Vercel)
 
 - **`api/api-proxy.ts`**: `/// <reference types="node" />` al principio. TypeScript 6 ya no incluye `@types/node` por defecto y Vercel compila la función con `tsconfig.json` de la app, que no lo pide: el log de cada build mostraba 11 `TS2591` (`process`, `Buffer`, `node:http`). No cortaban el build ni cambiaban el código generado. Verificado con los diagnósticos del archivo con TypeScript 6.0.3: 11 errores antes, 0 después.

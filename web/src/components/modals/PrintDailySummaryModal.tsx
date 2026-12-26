@@ -21,6 +21,8 @@ import { downloadCurrentAccountGroupSummaryPDF } from '@/functions/resumeGrupoCu
 import { fetchCurrentAccount } from '@/hooks/fetchs/current-account/useGetCurrentAccount';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
 import { BACKEND_ROUTES } from '../../../routes/routes';
+import { MOBILE_TOUCH_FORM } from '@/lib/mobileForm';
+import { cn } from '@/lib/utils';
 
 const ALL_GROUPS = '__all__';
 
@@ -70,7 +72,12 @@ const PrintDailySummaryModal = ({
           toast.error('Sin datos para esa fecha.');
           return;
         }
-        await downloadCurrentAccountGroupSummaryPDF({ date, data, groupName: selectedGroup.name });
+        const delivered = await downloadCurrentAccountGroupSummaryPDF({
+          date,
+          data,
+          groupName: selectedGroup.name,
+        });
+        if (!delivered) return;
       } else {
         const from = mode === 'day' ? date : dateFrom;
         const to = mode === 'day' ? date : dateTo;
@@ -79,12 +86,13 @@ const PrintDailySummaryModal = ({
           toast.error('Sin datos para ese período.');
           return;
         }
-        await downloadCurrentAccountDailySummaryPDF({
+        const delivered = await downloadCurrentAccountDailySummaryPDF({
           date_from: from,
           date_to: to,
           data,
           groupName: selectedGroup?.name,
         });
+        if (!delivered) return;
       }
       toast.success('PDF generado.');
       onClose();
@@ -97,7 +105,7 @@ const PrintDailySummaryModal = ({
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Resumen Cuenta Corriente" className="max-w-md">
-      <div className="space-y-4">
+      <div className={cn('space-y-4', MOBILE_TOUCH_FORM)}>
         {groups && groups.length > 0 && (
           <div className="space-y-1">
             <Label>Grupo</Label>
@@ -174,7 +182,7 @@ const PrintDailySummaryModal = ({
           </>
         )}
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex flex-col-reverse gap-2 pt-2 md:flex-row md:justify-end">
           <Button variant="outline" onClick={onClose} disabled={printing}>
             Cancelar
           </Button>

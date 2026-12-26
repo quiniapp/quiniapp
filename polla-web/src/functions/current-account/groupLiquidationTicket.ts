@@ -35,7 +35,7 @@ const pageHeight = (lines: string[]) => Math.max(80, lines.length * LINE_H + MAR
  * impresión: así cada grupo sale cortado aparte.
  */
 async function printTicketPages(pages: string[][], title: string) {
-  if (pages.length === 0) return;
+  if (pages.length === 0) return true;
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -55,7 +55,7 @@ async function printTicketPages(pages: string[][], title: string) {
     }
   });
 
-  openPDFPrintDialog(doc, title);
+  return openPDFPrintDialog(doc, title);
 }
 
 /** Un solo ticket. */
@@ -105,5 +105,5 @@ export async function printGroupLiquidationTicket(params: {
   lines.push(DIVIDER);
 
   const title = `polla_Liquidacion_${account.group_name.trim().replace(/\s+/g, '_')}_${dayjs(account.date).format('DD-MM-YYYY')}`;
-  await printTicketLines(lines, title);
+  return printTicketLines(lines, title);
 }

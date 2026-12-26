@@ -105,7 +105,7 @@ export async function downloadDailyAccountsPDF(params: {
   });
 
   addFooterPageNumbers(doc);
-  openPDFPrintDialog(doc, fileName);
+  return openPDFPrintDialog(doc, fileName);
 }
 
 /**
@@ -209,5 +209,5 @@ export async function downloadDailySummaryPDF(params: {
   });
 
   addFooterPageNumbers(doc);
-  openPDFPrintDialog(doc, fileName);
+  return openPDFPrintDialog(doc, fileName);
 }
