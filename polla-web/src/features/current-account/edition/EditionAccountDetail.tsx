@@ -8,7 +8,9 @@ import {
 import { IPollaUserOption, POLLA_USER_TYPE } from '@helper/polla/types/user.type';
 import { useAuth } from '@/providers/AuthContext';
 import { useEditionAccounts } from '@/hooks/fetchs/usePollaData';
+import MoreActions from '@/components/MoreActions';
 import { EmptyState, ErrorState } from '@/components/PageHeader';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { UserSearchPicker } from '@/components/UserSearchPicker';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -30,6 +32,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cashierCardFields } from '@/lib/editionAccount';
 import { groupLabel } from '@/lib/pollaGroups';
 import { fmtMoney } from '../format';
 import { EditionReportDialog, EditionReportKind } from './EditionReportDialog';
@@ -58,16 +61,6 @@ const MONEY_COLUMNS = [
 ] as const;
 
 type MoneyKey = (typeof MONEY_COLUMNS)[number][0];
-
-/** Lo que muestra la tarjeta del celular (el Debe va aparte, destacado). */
-const CARD_FIELDS = [
-  ['pass', 'Pase'],
-  ['cashier_commission', 'Comisión'],
-  ['claims', 'Reclamos'],
-  ['subtotal', 'Subtotal'],
-  ['collections', 'Cobros'],
-  ['paid', 'Pagos'],
-] as const;
 
 /** Liquidado y el aviso de que cambió desde la última liquidación. */
 const RowStatus = ({ row }: { row: IPollaEditionAccountRow }) => (
@@ -120,6 +113,20 @@ export const EditionAccountDetail = ({
   const [moving, setMoving] = useState<IPollaEditionAccountRow | null>(null);
   const [generating, setGenerating] = useState(false);
   const [report, setReport] = useState<EditionReportKind | null>(null);
+  const isMobile = useMediaQuery('(max-width: 767px)');
+
+  const reportButton = ([kind, label]: (typeof REPORT_BUTTONS)[number]) => (
+    <Button
+      key={kind}
+      type="button"
+      variant="outline"
+      size="sm"
+      className="max-md:min-h-11"
+      onClick={() => setReport(kind)}
+    >
+      {label}
+    </Button>
+  );
 
   // "Sin grupo" no es un filtro de la API: se acota acá abajo.
   const noGroup = groupId === POLLA_LIQUIDATION_NO_GROUP;
@@ -145,18 +152,17 @@ export const EditionAccountDetail = ({
         <h2 className="min-w-0 flex-1 text-lg font-semibold">{title}</h2>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {REPORT_BUTTONS.map(([kind, label]) => (
-          <Button
-            key={kind}
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setReport(kind)}
-          >
-            {label}
-          </Button>
-        ))}
+      <div className="flex flex-wrap gap-2 max-md:flex-col">
+        {isMobile ? (
+          <>
+            {REPORT_BUTTONS.filter(([kind]) => kind === 'liquidation').map(reportButton)}
+            <MoreActions>
+              {REPORT_BUTTONS.filter(([kind]) => kind !== 'liquidation').map(reportButton)}
+            </MoreActions>
+          </>
+        ) : (
+          REPORT_BUTTONS.map(reportButton)
+        )}
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
@@ -228,19 +234,17 @@ export const EditionAccountDetail = ({
                         {code ? `${code} · ` : ''}
                         {row.user_name}
                       </span>
-                      <RowStatus row={row} />
+                      <span className="shrink-0 font-semibold tabular-nums">
+                        Debe ${fmtMoney(row.total)}
+                      </span>
                     </span>
-                    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-                      {CARD_FIELDS.map(([key, label]) => (
-                        <div key={key} className="flex justify-between gap-2">
-                          <dt className="text-muted-foreground">{label}</dt>
-                          <dd className="tabular-nums">${fmtMoney(row[key])}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                    <span className="text-right font-semibold tabular-nums">
-                      Debe ${fmtMoney(row.total)}
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {cashierCardFields(row)
+                        .map(([key, label]) => `${label} $${fmtMoney(row[key])}`)
+                        .join(' · ')}
                     </span>
+                    {/* Sin estado no se monta: dejaría un hueco al pie. */}
+                    {(row.liquidation || row.differs) && <RowStatus row={row} />}
                   </button>
                 </li>
               );

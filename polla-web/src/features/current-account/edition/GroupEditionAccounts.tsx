@@ -34,13 +34,16 @@ import {
   useLiquidateGroupEdition,
   useLiquidateGroupEditions,
 } from '@/hooks/mutations/usePollaMutations';
+import { CardFields } from '@/components/CardFields';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState, ErrorState, LoadingState } from '@/components/PageHeader';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -59,12 +62,13 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  downloadGroupLiquidationPDF,
   prepareGroupLiquidations,
+  shareGroupLiquidationPDF,
 } from '@/functions/current-account/groupLiquidationPDF';
 import {
   type LiquidationFormat,
   deliverLiquidation,
+  deliveryMessage,
 } from '@/functions/current-account/liquidationDelivery';
 import {
   groupAccountOutdated,
@@ -77,6 +81,8 @@ import {
   parseAmount,
 } from '@/lib/editionAccount';
 import { cn } from '@/lib/utils';
+import { MOBILE_CHECKBOX, MOBILE_TOUCH_FORM } from '@/lib/mobileForm';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 import { todayIso } from '@/lib/dates';
 import { pollaDailyReportName, pollaDailyReportTitle } from '@/lib/exportNames';
 import {
@@ -260,12 +266,14 @@ const sheetsOf = async (accounts: IPollaGroupEditionAccountEntity[], ctx: Sheets
 const prepareZip = async (
   accounts: IPollaGroupEditionAccountEntity[],
   ctx: SheetsContext,
-  format: LiquidationFormat
+  format: LiquidationFormat,
+  onProgress?: (done: number, total: number) => void
 ) => {
   const sheets = await sheetsOf(accounts, ctx);
   return prepareGroupLiquidations({
     sheets,
     format,
+    onProgress,
     zipName: groupLiquidationZipName({
       date: sheets[0]?.date ?? todayIso(),
       special: ctx.special,
@@ -273,10 +281,15 @@ const prepareZip = async (
   });
 };
 
-/** Baja el ZIP con un PDF por grupo (al liquidar no hay selector de formato). */
+/**
+ * Baja el ZIP con un PDF por grupo (al liquidar no hay selector de formato) y
+ * avisa lo entregado: acá no hay `useLiquidationDelivery`.
+ */
 const exportZip = async (accounts: IPollaGroupEditionAccountEntity[], ctx: SheetsContext) => {
   const prepared = await prepareZip(accounts, ctx, 'pdf');
-  if (prepared) await deliverLiquidation(prepared);
+  if (!prepared) return;
+  const message = deliveryMessage(await deliverLiquidation(prepared));
+  if (message) toast.success(message);
 };
 
 /** Exporta tras liquidar: si falla, avisa (la liquidación ya quedó guardada). */
@@ -292,14 +305,17 @@ const exportZipOrToast = async (
   }
 };
 
-/** Baja la hoja A4 suelta de un grupo, con el título de la edición. */
-const downloadSheet = async (account: IPollaGroupEditionAccountEntity, ctx: SheetsContext) => {
+/**
+ * La hoja A4 suelta de un grupo, con el título de la edición: en el celular se
+ * comparte; en la computadora se baja.
+ */
+const deliverSheet = async (account: IPollaGroupEditionAccountEntity, ctx: SheetsContext) => {
   try {
     const [sheet] = await sheetsOf([account], ctx);
-    await downloadGroupLiquidationPDF(sheet);
+    await shareGroupLiquidationPDF(sheet);
   } catch (error) {
     console.error(error);
-    toast.error('No se pudo descargar la liquidación');
+    toast.error('No se pudo generar la liquidación');
   }
 };
 
@@ -327,6 +343,7 @@ const PercentageInput = ({
     disabled={locked}
     title={locked ? LOCKED_HINT : undefined}
     value={value}
+    className="max-md:h-11 max-md:text-base"
     onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, ''))}
   />
 );
@@ -415,51 +432,55 @@ const LiquidateGroupDialog = ({
   // corre en el onSuccess de este diálogo y, desmontado, no correría (doble cobro).
   return (
     <Dialog open onOpenChange={(next) => !next && !isPending && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-[95vw] overflow-y-auto sm:max-w-[560px]">
-        <DialogHeader>
-          <DialogTitle>Liquidar {preview.group_name}</DialogTitle>
+      <DialogContent mobileFull className="max-h-[90vh] max-w-[95vw] sm:max-w-[560px]">
+        <DialogHeader className="shrink-0">
+          <DialogTitle className="break-words max-md:pr-8">
+            Liquidar {preview.group_name}
+          </DialogTitle>
           <DialogDescription>
             {title}. Al admin se le paga el 100% de su comisión; el resto del total es del
             capitalista.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Amount label="Deja pasadores" value={Number(preview.cashiers_subtotal)} />
-            <Amount label="Gastos del grupo" value={-Number(preview.expenses) || 0} />
-            <Amount label="Total" value={total} strong />
-          </div>
-
-          <div className="flex flex-col gap-1 sm:w-1/2">
-            <Label htmlFor="group-edition-percentage">% del admin</Label>
-            <PercentageInput
-              id="group-edition-percentage"
-              value={percentage}
-              locked={initial.locked}
-              onChange={setPercentage}
-              autoFocus
-            />
-            {initial.locked && <p className="text-xs text-muted-foreground">{LOCKED_HINT}</p>}
-          </div>
-
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Amount label="Total para el admin" value={split.admin} strong />
-            <Amount label="Total para el capitalista" value={split.capitalist} strong />
-          </div>
-
-          <div className="flex flex-col gap-2">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
+          <DialogBody className="-m-1 flex flex-col gap-4 p-1">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Amount label="Cobros a sumar" value={added.collection} />
-              <Amount label={`${owedWord(owed)} al liquidar`} value={Math.abs(owed)} strong />
+              <Amount label="Deja pasadores" value={Number(preview.cashiers_subtotal)} />
+              <Amount label="Gastos del grupo" value={-Number(preview.expenses) || 0} />
+              <Amount label="Total" value={total} strong />
             </div>
-            <p className="text-xs text-muted-foreground">
-              {previous ? `${previous} ` : ''}Lo que se suma se escribe en Cobros del grupo, antes
-              de liquidar.
-            </p>
-          </div>
 
-          <DialogFooter>
+            <div className="flex flex-col gap-1 sm:w-1/2">
+              <Label htmlFor="group-edition-percentage">% del admin</Label>
+              <PercentageInput
+                id="group-edition-percentage"
+                value={percentage}
+                locked={initial.locked}
+                onChange={setPercentage}
+                autoFocus
+              />
+              {initial.locked && <p className="text-xs text-muted-foreground">{LOCKED_HINT}</p>}
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Amount label="Total para el admin" value={split.admin} strong />
+              <Amount label="Total para el capitalista" value={split.capitalist} strong />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <Amount label="Cobros a sumar" value={added.collection} />
+                <Amount label={`${owedWord(owed)} al liquidar`} value={Math.abs(owed)} strong />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {previous ? `${previous} ` : ''}Lo que se suma se escribe en Cobros del grupo, antes
+                de liquidar.
+              </p>
+            </div>
+          </DialogBody>
+
+          <DialogFooter className="shrink-0">
             <Button type="button" variant="outline" disabled={isPending} onClick={onClose}>
               Cancelar
             </Button>
@@ -504,6 +525,8 @@ const LiquidateGroupsDialog = ({
 }) => {
   const { organizationId } = useAuth();
   const { data: orgName } = useOrganizationName(organizationId);
+  // Una sola de las dos (tarjetas o tabla) se monta: los `id` de los % no se repiten.
+  const isMobile = useMediaQuery('(max-width: 767px)');
   const initial = useMemo(
     () =>
       new Map(
@@ -539,6 +562,19 @@ const LiquidateGroupsDialog = ({
   const sum = (pick: (row: (typeof rows)[number]) => number) =>
     rows.reduce((acc, row) => acc + pick(row), 0);
 
+  /** El % de un grupo (en la tabla y en la tarjeta). */
+  const percentageInput = (row: (typeof rows)[number]) => (
+    <PercentageInput
+      id={`group-batch-${row.preview.polla_group_id}`}
+      ariaLabel={`% del admin de ${row.preview.group_name}`}
+      value={row.raw}
+      locked={Boolean(row.locked)}
+      onChange={(value) =>
+        setPercentages((prev) => ({ ...prev, [row.preview.polla_group_id]: value }))
+      }
+    />
+  );
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const invalid = rows.find((row) => !row.locked && validPercentage(row.raw) === null);
@@ -570,9 +606,9 @@ const LiquidateGroupsDialog = ({
   // corre en el onSuccess de este diálogo y, desmontado, no correría (doble cobro).
   return (
     <Dialog open onOpenChange={(next) => !next && !isPending && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-[95vw] overflow-y-auto sm:max-w-[960px]">
-        <DialogHeader>
-          <DialogTitle>
+      <DialogContent mobileFull className="max-h-[90vh] max-w-[95vw] sm:max-w-[960px]">
+        <DialogHeader className="shrink-0">
+          <DialogTitle className="max-md:pr-8">
             Liquidar {previews.length} {previews.length === 1 ? 'grupo' : 'grupos'}
           </DialogTitle>
           <DialogDescription>
@@ -581,83 +617,110 @@ const LiquidateGroupsDialog = ({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div className="overflow-x-auto rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Grupo</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead className="w-24">% admin</TableHead>
-                  <TableHead className="text-right">Admin</TableHead>
-                  <TableHead className="text-right">Capitalista</TableHead>
-                  <TableHead className="text-right">Cobros</TableHead>
-                  <TableHead className="text-right">Debe</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
+          <DialogBody className="-m-1 flex flex-col gap-4 p-1">
+            {isMobile ? (
+              <ul className="flex flex-col gap-2" aria-label="Grupos a liquidar">
                 {rows.map((row) => (
-                  <TableRow key={row.preview.polla_group_id}>
-                    <TableCell className="font-medium">{row.preview.group_name}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      ${fmtMoney(row.total)}
-                    </TableCell>
-                    <TableCell>
-                      <PercentageInput
-                        id={`group-batch-${row.preview.polla_group_id}`}
-                        ariaLabel={`% del admin de ${row.preview.group_name}`}
-                        value={row.raw}
-                        locked={Boolean(row.locked)}
-                        onChange={(value) =>
-                          setPercentages((prev) => ({
-                            ...prev,
-                            [row.preview.polla_group_id]: value,
-                          }))
-                        }
-                      />
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      ${fmtMoney(row.split.admin)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      ${fmtMoney(row.split.capitalist)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      ${fmtMoney(row.added.collection)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums">
-                      {fmtOwed(row.owed)}
-                    </TableCell>
-                  </TableRow>
+                  <li
+                    key={row.preview.polla_group_id}
+                    className="flex flex-col gap-2 rounded-md border p-3"
+                  >
+                    <p className="break-words font-medium">{row.preview.group_name}</p>
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="text-muted-foreground">% admin</span>
+                      <div className="w-24">{percentageInput(row)}</div>
+                    </div>
+                    <CardFields
+                      fields={[
+                        ['Total', `$${fmtMoney(row.total)}`],
+                        ['Admin', `$${fmtMoney(row.split.admin)}`],
+                        ['Capitalista', `$${fmtMoney(row.split.capitalist)}`],
+                        ['Cobros', `$${fmtMoney(row.added.collection)}`],
+                        ['Debe', fmtOwed(row.owed), 'font-semibold'],
+                      ]}
+                    />
+                  </li>
                 ))}
-                <TableRow className="font-semibold">
-                  <TableCell>Total</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    ${fmtMoney(sum((row) => row.total))}
-                  </TableCell>
-                  <TableCell />
-                  <TableCell className="text-right tabular-nums">
-                    ${fmtMoney(sum((row) => row.split.admin))}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    ${fmtMoney(sum((row) => row.split.capitalist))}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    ${fmtMoney(sum((row) => row.added.collection))}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right tabular-nums">
-                    {fmtOwed(sum((row) => row.owed))}
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Los % deshabilitados son los configurados en el admin de cada grupo. Cobros es lo
-            escrito en cada grupo; el Debe incluye los cobros que ya tenía.
-          </p>
+                <li className="flex flex-col gap-2 rounded-md border bg-muted p-3">
+                  <p className="font-semibold">Total</p>
+                  <CardFields
+                    fields={[
+                      ['Total', `$${fmtMoney(sum((row) => row.total))}`],
+                      ['Admin', `$${fmtMoney(sum((row) => row.split.admin))}`],
+                      ['Capitalista', `$${fmtMoney(sum((row) => row.split.capitalist))}`],
+                      ['Cobros', `$${fmtMoney(sum((row) => row.added.collection))}`],
+                      ['Debe', fmtOwed(sum((row) => row.owed)), 'font-semibold'],
+                    ]}
+                  />
+                </li>
+              </ul>
+            ) : (
+              <div className="shrink-0 overflow-x-auto rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Grupo</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                      <TableHead className="w-24">% admin</TableHead>
+                      <TableHead className="text-right">Admin</TableHead>
+                      <TableHead className="text-right">Capitalista</TableHead>
+                      <TableHead className="text-right">Cobros</TableHead>
+                      <TableHead className="text-right">Debe</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.map((row) => (
+                      <TableRow key={row.preview.polla_group_id}>
+                        <TableCell className="font-medium">{row.preview.group_name}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          ${fmtMoney(row.total)}
+                        </TableCell>
+                        <TableCell>{percentageInput(row)}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          ${fmtMoney(row.split.admin)}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          ${fmtMoney(row.split.capitalist)}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          ${fmtMoney(row.added.collection)}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums">
+                          {fmtOwed(row.owed)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    <TableRow className="font-semibold">
+                      <TableCell>Total</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        ${fmtMoney(sum((row) => row.total))}
+                      </TableCell>
+                      <TableCell />
+                      <TableCell className="text-right tabular-nums">
+                        ${fmtMoney(sum((row) => row.split.admin))}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        ${fmtMoney(sum((row) => row.split.capitalist))}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        ${fmtMoney(sum((row) => row.added.collection))}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-right tabular-nums">
+                        {fmtOwed(sum((row) => row.owed))}
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Los % deshabilitados son los configurados en el admin de cada grupo. Cobros es lo
+              escrito en cada grupo; el Debe incluye los cobros que ya tenía.
+            </p>
+          </DialogBody>
 
-          <DialogFooter>
+          <DialogFooter className="shrink-0">
             <Button type="button" variant="outline" disabled={isPending} onClick={onClose}>
               Cancelar
             </Button>
@@ -684,17 +747,21 @@ const ExpensesDialog = ({
   onClose: () => void;
 }) => (
   <Dialog open onOpenChange={(next) => !next && onClose()}>
-    <DialogContent className="max-h-[90vh] max-w-[95vw] overflow-y-auto sm:max-w-[480px]">
-      <DialogHeader>
-        <DialogTitle>Gastos de {preview.group_name}</DialogTitle>
+    <DialogContent mobileFull className="max-h-[90vh] max-w-[95vw] sm:max-w-[480px]">
+      <DialogHeader className="shrink-0">
+        <DialogTitle className="break-words max-md:pr-8">
+          Gastos de {preview.group_name}
+        </DialogTitle>
         <DialogDescription>Restan del total del grupo en esta edición.</DialogDescription>
       </DialogHeader>
-      <EditionExpensesEditor
-        editionId={editionId}
-        groupId={preview.polla_group_id}
-        organizationId={organizationId}
-      />
-      <DialogFooter>
+      <DialogBody className="-m-1 p-1">
+        <EditionExpensesEditor
+          editionId={editionId}
+          groupId={preview.polla_group_id}
+          organizationId={organizationId}
+        />
+      </DialogBody>
+      <DialogFooter className="shrink-0">
         <Button type="button" variant="outline" onClick={onClose}>
           Cerrar
         </Button>
@@ -838,11 +905,16 @@ const GroupCard = ({
     movements,
   });
   return (
-    <li className="flex flex-col gap-3 rounded-md border bg-card p-3 text-card-foreground">
+    <li
+      className={cn(
+        'flex flex-col gap-3 rounded-md border bg-card p-3 text-card-foreground',
+        MOBILE_TOUCH_FORM
+      )}
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-2">
           <Checkbox
-            className="mt-1"
+            className={cn('mt-1', MOBILE_CHECKBOX)}
             checked={selected}
             disabled={!liquidatable}
             aria-label={`Elegir ${preview.group_name} para liquidar`}
@@ -1108,6 +1180,7 @@ const GroupEditionHistory = ({
   });
   const { data: accounts = [], isFetching } = accountsQuery;
   const [confirming, setConfirming] = useState<IPollaGroupEditionAccountEntity | null>(null);
+  const isMobile = useMediaQuery('(max-width: 767px)');
   // Fila "Total general": suma de los grupos liquidados de la edición.
   const totals = useMemo(() => groupLiquidationTotals(accounts), [accounts]);
 
@@ -1119,9 +1192,15 @@ const GroupEditionHistory = ({
     [previews]
   );
 
+  const [printing, runPrint] = useSingleFlight();
+  const print = (account: IPollaGroupEditionAccountEntity) =>
+    void runPrint(() =>
+      deliverSheet(account, { groupById, organizationId, orgName, title, special })
+    );
+
   const reprint = (account: IPollaGroupEditionAccountEntity) => {
     if (outdatedGroups.has(account.polla_group_id)) setConfirming(account);
-    else void downloadSheet(account, { groupById, organizationId, orgName, title, special });
+    else print(account);
   };
 
   if (accountsQuery.isError && !accountsQuery.data) {
@@ -1137,149 +1216,215 @@ const GroupEditionHistory = ({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="overflow-x-auto rounded-md border bg-card text-card-foreground">
-        {confirming && (
-          <ConfirmDialog
-            title={OUTDATED_TEXT}
-            description={`La liquidación de ${confirming.group_name} no tiene lo que dejaron hoy sus pasadores o los gastos de la edición. La hoja sale con los valores de la liquidación. Para que salga al día, volvé a liquidar el grupo.`}
-            confirmLabel="Descargar igual"
-            onConfirm={() => {
-              const account = confirming;
-              setConfirming(null);
-              void downloadSheet(account, {
-                groupById,
-                organizationId,
-                orgName,
-                title,
-                special,
-              });
-            }}
-            onCancel={() => setConfirming(null)}
-          />
-        )}
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Grupo</TableHead>
-              <TableHead className="text-right">Deja pasadores</TableHead>
-              <TableHead className="text-right">Gastos</TableHead>
-              <TableHead className="text-right">Total</TableHead>
-              <TableHead className="text-right">% admin</TableHead>
-              <TableHead className="text-right">Total admin</TableHead>
-              <TableHead className="text-right">Total capitalista</TableHead>
-              <TableHead className="text-right">Cobros</TableHead>
-              <TableHead className="text-right">Debe</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {accounts.map((account) => {
-              const outdated = outdatedGroups.has(account.polla_group_id);
-              const split = groupSplit(account.base, account.admin_commission);
-              return (
-                <TableRow key={account.polla_group_edition_account_id}>
-                  <TableCell className="font-medium">
-                    <span className="flex items-center gap-1.5">
-                      {account.group_name}
-                      {outdated && (
-                        <span
-                          role="img"
-                          aria-label={OUTDATED_TEXT}
-                          title={OUTDATED_TEXT}
-                          className="shrink-0 text-amber-600"
-                        >
-                          <AlertTriangle className="size-4" />
-                        </span>
+      {confirming && (
+        <ConfirmDialog
+          title={OUTDATED_TEXT}
+          description={`La liquidación de ${confirming.group_name} no tiene lo que dejaron hoy sus pasadores o los gastos de la edición. La hoja sale con los valores de la liquidación. Para que salga al día, volvé a liquidar el grupo.`}
+          confirmLabel="Continuar igual"
+          onConfirm={() => {
+            const account = confirming;
+            setConfirming(null);
+            print(account);
+          }}
+          onCancel={() => setConfirming(null)}
+        />
+      )}
+      {isMobile ? (
+        <ul className="flex flex-col gap-2" aria-label="Liquidaciones de grupo">
+          {accounts.map((account) => {
+            const outdated = outdatedGroups.has(account.polla_group_id);
+            const split = groupSplit(account.base, account.admin_commission);
+            return (
+              <li
+                key={account.polla_group_edition_account_id}
+                className="flex flex-col gap-2 rounded-md border bg-card p-3 text-card-foreground"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="min-w-0 break-words font-medium">{account.group_name}</p>
+                  <PaymentStatus account={account} />
+                </div>
+                {outdated && <OutdatedNotice />}
+                <CardFields
+                  fields={[
+                    ['Deja pasadores', `$${fmtMoney(account.cashiers_subtotal)}`],
+                    ['Gastos', `$${fmtMoney(account.expenses)}`],
+                    ['Total', `$${fmtMoney(account.base)}`],
+                    ['% admin', `${Number(account.admin_percentage)}%`],
+                    [
+                      'Total admin',
+                      `$${fmtMoney(split.admin)}`,
+                      cn('font-semibold', outdatedAmount(outdated)),
+                    ],
+                    [
+                      'Total capitalista',
+                      `$${fmtMoney(split.capitalist)}`,
+                      cn('font-semibold', outdatedAmount(outdated)),
+                    ],
+                    ['Cobros', `$${fmtMoney(account.collections)}`],
+                    [
+                      'Debe',
+                      fmtOwed(groupOwed(account)),
+                      cn('font-semibold', outdatedAmount(outdated)),
+                    ],
+                  ]}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 w-full"
+                  aria-label={`Imprimir la liquidación de ${account.group_name}`}
+                  disabled={printing}
+                  onClick={() => reprint(account)}
+                >
+                  <Printer />
+                  Imprimir
+                </Button>
+              </li>
+            );
+          })}
+          <li className="flex flex-col gap-2 rounded-md border bg-muted p-3">
+            <p className="font-semibold">Total general</p>
+            {/* Debe neto: los negativos (Cobra) restan. */}
+            <CardFields
+              fields={[
+                ['Deja pasadores', `$${fmtMoney(totals.cashiersSubtotal)}`],
+                ['Gastos', `$${fmtMoney(totals.expenses)}`],
+                ['Total', `$${fmtMoney(totals.total)}`],
+                ['Total admin', `$${fmtMoney(totals.admin)}`],
+                ['Total capitalista', `$${fmtMoney(totals.capitalist)}`],
+                ['Cobros', `$${fmtMoney(totals.collections)}`],
+                ['Debe', fmtOwed(totals.owed), 'font-semibold'],
+              ]}
+            />
+          </li>
+        </ul>
+      ) : (
+        <div className="overflow-x-auto rounded-md border bg-card text-card-foreground">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Grupo</TableHead>
+                <TableHead className="text-right">Deja pasadores</TableHead>
+                <TableHead className="text-right">Gastos</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+                <TableHead className="text-right">% admin</TableHead>
+                <TableHead className="text-right">Total admin</TableHead>
+                <TableHead className="text-right">Total capitalista</TableHead>
+                <TableHead className="text-right">Cobros</TableHead>
+                <TableHead className="text-right">Debe</TableHead>
+                <TableHead>Estado</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {accounts.map((account) => {
+                const outdated = outdatedGroups.has(account.polla_group_id);
+                const split = groupSplit(account.base, account.admin_commission);
+                return (
+                  <TableRow key={account.polla_group_edition_account_id}>
+                    <TableCell className="font-medium">
+                      <span className="flex items-center gap-1.5">
+                        {account.group_name}
+                        {outdated && (
+                          <span
+                            role="img"
+                            aria-label={OUTDATED_TEXT}
+                            title={OUTDATED_TEXT}
+                            className="shrink-0 text-amber-600"
+                          >
+                            <AlertTriangle className="size-4" />
+                          </span>
+                        )}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      ${fmtMoney(account.cashiers_subtotal)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      ${fmtMoney(account.expenses)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      ${fmtMoney(account.base)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {Number(account.admin_percentage)}%
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        'text-right font-semibold tabular-nums',
+                        outdatedAmount(outdated)
                       )}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    ${fmtMoney(account.cashiers_subtotal)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    ${fmtMoney(account.expenses)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    ${fmtMoney(account.base)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {Number(account.admin_percentage)}%
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      'text-right font-semibold tabular-nums',
-                      outdatedAmount(outdated)
-                    )}
-                  >
-                    ${fmtMoney(split.admin)}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      'text-right font-semibold tabular-nums',
-                      outdatedAmount(outdated)
-                    )}
-                  >
-                    ${fmtMoney(split.capitalist)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    ${fmtMoney(account.collections)}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      'whitespace-nowrap text-right font-semibold tabular-nums',
-                      outdatedAmount(outdated)
-                    )}
-                  >
-                    {fmtOwed(groupOwed(account))}
-                  </TableCell>
-                  <TableCell>
-                    <PaymentStatus account={account} />
-                  </TableCell>
-                  <TableCell>
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      title="Imprimir"
-                      aria-label={`Imprimir la liquidación de ${account.group_name}`}
-                      onClick={() => reprint(account)}
                     >
-                      <Printer />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-          <TableFooter>
-            <TableRow className="font-semibold">
-              <TableCell>Total general</TableCell>
-              <TableCell className="text-right tabular-nums">
-                ${fmtMoney(totals.cashiersSubtotal)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                ${fmtMoney(totals.expenses)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">${fmtMoney(totals.total)}</TableCell>
-              <TableCell />
-              <TableCell className="text-right tabular-nums">${fmtMoney(totals.admin)}</TableCell>
-              <TableCell className="text-right tabular-nums">
-                ${fmtMoney(totals.capitalist)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                ${fmtMoney(totals.collections)}
-              </TableCell>
-              {/* Debe neto: los negativos (Cobra) restan. */}
-              <TableCell className="whitespace-nowrap text-right tabular-nums">
-                {fmtOwed(totals.owed)}
-              </TableCell>
-              <TableCell />
-              <TableCell />
-            </TableRow>
-          </TableFooter>
-        </Table>
-      </div>
+                      ${fmtMoney(split.admin)}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        'text-right font-semibold tabular-nums',
+                        outdatedAmount(outdated)
+                      )}
+                    >
+                      ${fmtMoney(split.capitalist)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      ${fmtMoney(account.collections)}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        'whitespace-nowrap text-right font-semibold tabular-nums',
+                        outdatedAmount(outdated)
+                      )}
+                    >
+                      {fmtOwed(groupOwed(account))}
+                    </TableCell>
+                    <TableCell>
+                      <PaymentStatus account={account} />
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        title="Imprimir"
+                        aria-label={`Imprimir la liquidación de ${account.group_name}`}
+                        disabled={printing}
+                        onClick={() => reprint(account)}
+                      >
+                        <Printer />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+            <TableFooter>
+              <TableRow className="font-semibold">
+                <TableCell>Total general</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  ${fmtMoney(totals.cashiersSubtotal)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  ${fmtMoney(totals.expenses)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">${fmtMoney(totals.total)}</TableCell>
+                <TableCell />
+                <TableCell className="text-right tabular-nums">${fmtMoney(totals.admin)}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  ${fmtMoney(totals.capitalist)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  ${fmtMoney(totals.collections)}
+                </TableCell>
+                {/* Debe neto: los negativos (Cobra) restan. */}
+                <TableCell className="whitespace-nowrap text-right tabular-nums">
+                  {fmtOwed(totals.owed)}
+                </TableCell>
+                <TableCell />
+                <TableCell />
+              </TableRow>
+            </TableFooter>
+          </Table>
+        </div>
+      )}
       {/* Solo los Debe positivos: lo que los grupos todavía tienen que transferir. */}
       <p className="text-sm">
         Falta cobrar <span className="font-semibold tabular-nums">${fmtMoney(totals.missing)}</span>
@@ -1345,7 +1490,7 @@ const GroupRangeReportDialog = ({
       const titles = new Map(
         editions.map((edition) => [edition.polla_edition_id, pollaEditionTitle(edition, catalogs)])
       );
-      await downloadGroupRangeReportPDF({
+      const delivered = await downloadGroupRangeReportPDF({
         from,
         to,
         editions: editionRows.map((row) => ({
@@ -1357,7 +1502,7 @@ const GroupRangeReportDialog = ({
         title: pollaDailyReportTitle({ groups: true }),
         fileName: pollaDailyReportName({ date: from, to, groups: true }),
       });
-      onClose();
+      if (delivered) onClose();
     } catch (error) {
       console.error(error);
       toast.error('No se pudo generar el parte diario');
@@ -1588,8 +1733,13 @@ export const GroupEditionAccounts = () => {
     const accounts = chosen.flatMap((preview) => (preview.account ? [preview.account] : []));
     setExportingLiquidations(true);
     try {
-      const done = await delivery.run(() =>
-        prepareZip(accounts, { groupById, organizationId, orgName, title, special }, format)
+      const done = await delivery.run((onProgress) =>
+        prepareZip(
+          accounts,
+          { groupById, organizationId, orgName, title, special },
+          format,
+          onProgress
+        )
       );
       if (done) setPickOpen(false);
     } catch (error) {
@@ -1680,8 +1830,9 @@ export const GroupEditionAccounts = () => {
                   {caption}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="flex items-center gap-2 text-sm md:hidden">
+                  <label className="flex min-h-11 items-center gap-2 text-sm md:hidden">
                     <Checkbox
+                      className={MOBILE_CHECKBOX}
                       checked={allSelected}
                       disabled={toSelectAll.length === 0}
                       onCheckedChange={(on) => toggleAll(on === true)}
@@ -1826,6 +1977,7 @@ export const GroupEditionAccounts = () => {
           actionLabel={exportActionLabel}
           busyLabel="Exportando…"
           busy={exportingLiquidations || delivery.busy}
+          progress={delivery.progress}
           format={format}
           onFormatChange={setFormat}
           onSelectionChange={delivery.reset}

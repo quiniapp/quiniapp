@@ -17,7 +17,27 @@ export interface PreparedLiquidation {
   files: { path: string; blob: Blob }[];
 }
 
-const shareZip = async ({ files, zipName }: PreparedLiquidation) => {
+export type DeliveryResult = 'shared' | 'downloaded' | 'blocked' | 'cancelled';
+
+/** Aviso de lo entregado (siempre que se descarga es el ZIP); null si no se entregó. */
+export const deliveryMessage = (result: DeliveryResult) =>
+  result === 'shared'
+    ? 'Liquidaciones compartidas'
+    : result === 'downloaded'
+      ? 'ZIP descargado: buscalo en Descargas'
+      : null;
+
+/** Archivos ya preparados de los elegidos (pasadores o grupos). */
+export interface PreparingProgress {
+  done: number;
+  total: number;
+}
+
+/** "Preparando 3 de 23…"; con uno solo queda `fallback` (solo parpadearía). */
+export const preparingLabel = (progress: PreparingProgress | null, fallback: string) =>
+  progress && progress.total > 1 ? `Preparando ${progress.done} de ${progress.total}…` : fallback;
+
+const shareZip = async ({ files, zipName }: PreparedLiquidation, isAbandoned?: () => boolean) => {
   const zip = await zipFiles(
     await Promise.all(
       files.map(async ({ path, blob }) => ({
@@ -26,7 +46,9 @@ const shareZip = async ({ files, zipName }: PreparedLiquidation) => {
       }))
     )
   );
-  await shareFile(zip, zipName, 'Liquidaciones de la Polla', 'application/zip');
+  // Armar el ZIP tarda: la pantalla pudo cerrarse mientras tanto.
+  if (isAbandoned?.()) return 'cancelled';
+  return shareFile(zip, zipName, undefined, 'application/zip');
 };
 
 /**
@@ -34,11 +56,13 @@ const shareZip = async ({ files, zipName }: PreparedLiquidation) => {
  * exige si pasó mucho desde el toque original): hay que reintentar con
  * `deliverLiquidation` sin preparar de nuevo. Con `retry` (ya es un toque nuevo) un
  * segundo bloqueo es definitivo: se entrega el ZIP en vez de volver a `blocked`.
+ * Si `isAbandoned` (se cerró la pantalla) no abre la hoja ni descarga.
  */
 export const deliverLiquidation = async (
   prepared: PreparedLiquidation,
-  { retry = false }: { retry?: boolean } = {}
-): Promise<'done' | 'blocked' | 'cancelled'> => {
+  { retry = false, isAbandoned }: { retry?: boolean; isAbandoned?: () => boolean } = {}
+): Promise<DeliveryResult> => {
+  if (isAbandoned?.()) return 'cancelled';
   if (prepared.format === 'image' && isMobileDevice()) {
     const names = looseFileNames(prepared.files.map((f) => f.path));
     const files = prepared.files.map((f, i) => new File([f.blob], names[i], { type: 'image/png' }));
@@ -46,10 +70,8 @@ export const deliverLiquidation = async (
       // Sin bajar las imágenes una por una: si falla, el ZIP.
       const result = await shareFiles(files, { fallbackDownload: false });
       if (result === 'blocked' && !retry) return 'blocked';
-      if (result === 'cancelled') return 'cancelled';
-      if (result === 'shared') return 'done';
+      if (result === 'cancelled' || result === 'shared') return result;
     }
   }
-  await shareZip(prepared);
-  return 'done';
+  return shareZip(prepared, isAbandoned);
 };

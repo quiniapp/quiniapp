@@ -221,6 +221,24 @@ export const withNewMovements = (
   };
 };
 
+/** La línea de la tarjeta del pasador, en el orden de la tabla (el Debe va arriba). */
+const CASHIER_CARD_FIELDS = [
+  ['pass', 'Pase'],
+  ['cashier_commission', 'Comisión'],
+  ['claims', 'Reclamos'],
+  ['subtotal', 'Subtotal'],
+  ['collections', 'Cobros'],
+  ['paid', 'Pagos'],
+] as const;
+
+/** Los campos a mostrar: Comisión y Reclamos solo si no están en cero. */
+export const cashierCardFields = (
+  row: Pick<IPollaEditionAccountRow, 'cashier_commission' | 'claims'>
+) =>
+  CASHIER_CARD_FIELDS.filter(
+    ([key]) => (key !== 'cashier_commission' && key !== 'claims') || Number(row[key]) !== 0
+  );
+
 /**
  * `Debe` si el pasador tiene que pasar plata o la cuenta está en cero; `Cobra`
  * si le deben a él. Un saldo en cero nunca dice "Cobra $0".

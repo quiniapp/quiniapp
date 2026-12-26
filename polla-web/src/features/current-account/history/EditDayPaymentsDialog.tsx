@@ -16,6 +16,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { dayBalanceAfter, dayPayments } from '@/lib/accountPeriod';
+import { MOBILE_FIELD } from '@/lib/mobileForm';
 import { fmtMoney } from '../format';
 
 /** Vacío queda `undefined` para que el esquema lo marque como faltante. */
@@ -97,6 +98,7 @@ export const EditDayPaymentsDialog = ({
               <Label htmlFor="day-collections">Cobros del día</Label>
               <Input
                 id="day-collections"
+                className={MOBILE_FIELD}
                 type="number"
                 inputMode="decimal"
                 min="0"
@@ -109,6 +111,7 @@ export const EditDayPaymentsDialog = ({
               <Label htmlFor="day-paid">Pagos del día</Label>
               <Input
                 id="day-paid"
+                className={MOBILE_FIELD}
                 type="number"
                 inputMode="decimal"
                 min="0"

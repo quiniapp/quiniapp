@@ -2,12 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { POLLA_LIQUIDATION_NO_GROUP } from '@helper/polla/types/game.type';
 import { AccountPeriodView } from '@/lib/accountPeriod';
 import { filterByGroup, pickedVisible } from '@/lib/cashierPick';
-import type { LiquidationFormat } from '@/functions/current-account/liquidationDelivery';
+import {
+  type LiquidationFormat,
+  type PreparingProgress,
+  preparingLabel,
+} from '@/functions/current-account/liquidationDelivery';
 import { hasAccountMovement } from '@/lib/liquidationSlip';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -22,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { MOBILE_CHECKBOX } from '@/lib/mobileForm';
 import { fmtMoney } from '../format';
 import { LiquidationFormatToggle, exportActionLabel } from './LiquidationFormat';
 
@@ -47,6 +53,7 @@ export const CashierPickDialog = <T,>({
   listLabel = 'Pasadores',
   busyLabel,
   busy,
+  progress = null,
   format,
   onFormatChange,
   onSelectionChange,
@@ -72,6 +79,8 @@ export const CashierPickDialog = <T,>({
   actionLabel: (count: number, format: LiquidationFormat) => string;
   busyLabel: string;
   busy: boolean;
+  /** Avance mientras se preparan los archivos: reemplaza a `busyLabel`. */
+  progress?: PreparingProgress | null;
   /** Si viene, el selector PDF | Imagen arriba de la lista. */
   format?: LiquidationFormat;
   onFormatChange?: (format: LiquidationFormat) => void;
@@ -121,84 +130,101 @@ export const CashierPickDialog = <T,>({
 
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
-      <DialogContent className="flex max-h-[90vh] max-w-[95vw] flex-col sm:max-w-[520px]">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+      <DialogContent
+        mobileFull
+        className="flex max-h-[90vh] max-w-[95vw] flex-col sm:max-w-[520px]"
+      >
+        <DialogHeader className="shrink-0">
+          <DialogTitle className="max-md:pr-8">{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
 
-        {format && onFormatChange && (
-          <LiquidationFormatToggle value={format} onChange={onFormatChange} disabled={busy} />
-        )}
+        <DialogBody className="-m-1 flex flex-col gap-4 p-1">
+          {format && onFormatChange && (
+            <LiquidationFormatToggle value={format} onChange={onFormatChange} disabled={busy} />
+          )}
 
-        {groups && (
-          <Select
-            value={groupFilter || 'all'}
-            onValueChange={(value) => setGroupFilter(value === 'all' ? '' : value)}
+          {groups && (
+            <Select
+              value={groupFilter || 'all'}
+              onValueChange={(value) => setGroupFilter(value === 'all' ? '' : value)}
+              disabled={busy}
+            >
+              <SelectTrigger className="w-full" aria-label="Grupo">
+                <SelectValue placeholder="Todos los grupos" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos los grupos</SelectItem>
+                {groups.map((group) => (
+                  <SelectItem key={group.value} value={group.value}>
+                    {group.label}
+                  </SelectItem>
+                ))}
+                <SelectItem value={POLLA_LIQUIDATION_NO_GROUP}>Sin grupo</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+
+          <div className="flex items-center gap-2 border-b pb-2">
+            <Checkbox
+              id="pick-all"
+              className={MOBILE_CHECKBOX}
+              checked={allSelected}
+              onCheckedChange={(checked) => toggleAll(checked === true)}
+              disabled={busy}
+            />
+            <Label htmlFor="pick-all" className="cursor-pointer py-1 max-md:min-h-11">
+              Seleccionar todos ({chosen.length} de {visible.length})
+            </Label>
+          </div>
+          {hiddenChosen > 0 && (
+            <p className="-mt-2 text-xs text-muted-foreground">
+              {hiddenChosen === 1
+                ? 'Hay 1 tildado de otro grupo: no entra.'
+                : `Hay ${hiddenChosen} tildados de otros grupos: no entran.`}
+            </p>
+          )}
+
+          {/* Con la ventana baja (celular acostado) scrollea todo el cuerpo, no solo la lista. */}
+          <ul
+            className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 [@media(max-height:600px)]:flex-none"
+            aria-label={listLabel}
           >
-            <SelectTrigger className="w-full" aria-label="Grupo">
-              <SelectValue placeholder="Todos los grupos" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos los grupos</SelectItem>
-              {groups.map((group) => (
-                <SelectItem key={group.value} value={group.value}>
-                  {group.label}
-                </SelectItem>
-              ))}
-              <SelectItem value={POLLA_LIQUIDATION_NO_GROUP}>Sin grupo</SelectItem>
-            </SelectContent>
-          </Select>
-        )}
-
-        <div className="flex items-center gap-2 border-b pb-2">
-          <Checkbox
-            id="pick-all"
-            checked={allSelected}
-            onCheckedChange={(checked) => toggleAll(checked === true)}
-          />
-          <Label htmlFor="pick-all" className="cursor-pointer py-1">
-            Seleccionar todos ({chosen.length} de {visible.length})
-          </Label>
-        </div>
-        {hiddenChosen > 0 && (
-          <p className="-mt-2 text-xs text-muted-foreground">
-            {hiddenChosen === 1
-              ? 'Hay 1 tildado de otro grupo: no entra.'
-              : `Hay ${hiddenChosen} tildados de otros grupos: no entran.`}
-          </p>
-        )}
-
-        <ul className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1" aria-label={listLabel}>
-          {visible.map((item) => {
-            const id = idOf(item);
-            const moved = hasMovement(item);
-            return (
-              <li key={id} className="flex items-center gap-2 border-b py-1.5 last:border-0">
-                <Checkbox
-                  id={`pick-${id}`}
-                  checked={selected.has(id)}
-                  onCheckedChange={(checked) => toggle(id, checked === true)}
-                />
-                <Label
-                  htmlFor={`pick-${id}`}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 font-normal"
+            {visible.map((item) => {
+              const id = idOf(item);
+              const moved = hasMovement(item);
+              return (
+                <li
+                  key={id}
+                  className="flex items-center gap-2 border-b py-1.5 last:border-0 max-md:py-0"
                 >
-                  <span className="min-w-0 truncate">{labelOf(item)}</span>
-                  <span
-                    className={
-                      moved ? 'shrink-0 tabular-nums' : 'shrink-0 text-xs text-muted-foreground'
-                    }
+                  <Checkbox
+                    className={MOBILE_CHECKBOX}
+                    id={`pick-${id}`}
+                    checked={selected.has(id)}
+                    onCheckedChange={(checked) => toggle(id, checked === true)}
+                    disabled={busy}
+                  />
+                  <Label
+                    htmlFor={`pick-${id}`}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 font-normal max-md:min-h-11"
                   >
-                    {moved ? (totalOf ? `$${fmtMoney(totalOf(item))}` : '') : 'Sin movimiento'}
-                  </span>
-                </Label>
-              </li>
-            );
-          })}
-        </ul>
+                    <span className="min-w-0 truncate">{labelOf(item)}</span>
+                    <span
+                      className={
+                        moved ? 'shrink-0 tabular-nums' : 'shrink-0 text-xs text-muted-foreground'
+                      }
+                    >
+                      {moved ? (totalOf ? `$${fmtMoney(totalOf(item))}` : '') : 'Sin movimiento'}
+                    </span>
+                  </Label>
+                </li>
+              );
+            })}
+          </ul>
+        </DialogBody>
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0">
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancelar
           </Button>
@@ -208,11 +234,14 @@ export const CashierPickDialog = <T,>({
             disabled={(chosen.length === 0 && !pendingShare) || busy}
           >
             {busy
-              ? busyLabel
+              ? preparingLabel(progress, busyLabel)
               : pendingShare
                 ? 'Compartir'
                 : actionLabel(chosen.length, format ?? 'pdf')}
           </Button>
+          <span role="status" aria-live="polite" className="sr-only">
+            {progress ? preparingLabel(progress, busyLabel) : ''}
+          </span>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -224,6 +253,7 @@ export const ExportLiquidationsDialog = ({
   accounts,
   cashierCodeOf,
   exporting,
+  progress,
   format,
   onFormatChange,
   onSelectionChange,
@@ -234,6 +264,7 @@ export const ExportLiquidationsDialog = ({
   accounts: AccountPeriodView[];
   cashierCodeOf: (account: AccountPeriodView) => string;
   exporting: boolean;
+  progress?: PreparingProgress | null;
   format: LiquidationFormat;
   onFormatChange: (format: LiquidationFormat) => void;
   onSelectionChange?: () => void;
@@ -265,6 +296,7 @@ export const ExportLiquidationsDialog = ({
       actionLabel={exportActionLabel}
       busyLabel="Exportando…"
       busy={exporting}
+      progress={progress}
       format={format}
       onFormatChange={onFormatChange}
       onSelectionChange={onSelectionChange}

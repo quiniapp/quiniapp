@@ -29,7 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { makeEditionTicketsPdf } from '@/functions/editionTicketsPDF';
+import { buildEditionTicketsPdf } from '@/functions/buildEditionTicketsPdf';
 import { sharePdf } from '@/functions/printPdf';
 import { fetchOrganizationName } from '@/features/current-account/fetchers';
 import { LoadRange } from './LoadDateFilter';
@@ -56,9 +56,7 @@ export interface TicketsPdfFilters {
 }
 
 type Progress =
-  | { phase: 'idle' }
-  | { phase: 'loading'; loaded: number; total: number }
-  | { phase: 'building' };
+  { phase: 'idle' } | { phase: 'loading'; loaded: number; total: number } | { phase: 'building' };
 
 const fmtCount = (n: number) => new Intl.NumberFormat('es-AR').format(n);
 
@@ -113,9 +111,7 @@ const fetchAllTickets = async (
  * - `snapshot`: la foto al cierre de un día de sorteo (R24).
  */
 type PdfChoice =
-  | { kind: 'list' }
-  | { kind: 'load'; range: LoadRange | null }
-  | { kind: 'snapshot'; day: string };
+  { kind: 'list' } | { kind: 'load'; range: LoadRange | null } | { kind: 'snapshot'; day: string };
 
 type ChoiceValue = 'list' | 'list-range' | 'today' | 'day' | 'all' | 'snapshot';
 
@@ -322,8 +318,6 @@ export const ShareTicketsPdfButton = ({
       ]);
 
       setProgress({ phase: 'building' });
-      // Armar miles de filas bloquea el hilo: antes se deja pintar el spinner.
-      await new Promise((resolve) => setTimeout(resolve, 0));
 
       const rows = snapshotDay
         ? filterSnapshot(snapshotAtDay(fetched, snapshotDay, pdfFilters.sort ?? 'hits'), {
@@ -332,7 +326,8 @@ export const ShareTicketsPdfButton = ({
           })
         : fetched;
 
-      const { blob, fileName } = await makeEditionTicketsPdf({
+      // En un worker: con miles de filas, armarlo acá bloqueaba la pantalla.
+      const { blob, fileName } = await buildEditionTicketsPdf({
         rows,
         edition,
         title,

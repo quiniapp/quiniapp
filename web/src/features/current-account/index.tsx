@@ -21,6 +21,9 @@ import { exportLiquidacion, loadLiquidationAccounts } from './handlers/exportLiq
 import { PageWrapper } from '@/components/wrapper/PageWrapper';
 import { useGroups } from '@/hooks/fetchs/organization/useGroups';
 import type { ICurrentAccountEntityFront } from '@helper/types/current_account.type';
+import MoreActions from '@/components/more-actions';
+import type { LiquidationFormat } from '@/lib/liquidationZip';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 const CurrentAccountContent = () => {
   const queryClient = useQueryClient();
@@ -38,10 +41,15 @@ const CurrentAccountContent = () => {
   const [printing, setPrinting] = useState(false);
   // Cuentas del modal de "Exportar liquidación" (abierto si no es null).
   const [exportAccounts, setExportAccounts] = useState<ICurrentAccountEntityFront[] | null>(null);
+  // Pasadores ya armados de la exportación en curso.
+  const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(
+    null
+  );
   const group_id = useCurrentAccountGroupId();
   // La URL siempre lleva la fecha (la última liquidación o hoy); null mientras se resuelve.
   // El pasador no la espera: su tabla pide la última cuenta liquidada sin fecha.
   const date = useCurrentAccountDate(group_id, role !== USER_TYPE.CASHIER);
+  const isMobile = useIsMobile();
 
   const handleUpdateCurrentAccount = () => {
     calculateCurrentAccount(date, {
@@ -64,9 +72,17 @@ const CurrentAccountContent = () => {
     setPrinting(false);
     if (accounts) setExportAccounts(accounts);
   };
-  const handleExportPicked = async (selected: ICurrentAccountEntityFront[]) => {
+  const handleExportPicked = async (
+    selected: ICurrentAccountEntityFront[],
+    format: LiquidationFormat
+  ) => {
     setPrinting(true);
-    const done = await exportLiquidacion(queryClient, selected, date, groups ?? []);
+    setExportProgress({ done: 0, total: selected.length });
+    const done = await exportLiquidacion(queryClient, selected, date, groups ?? [], {
+      format,
+      onProgress: (ready, total) => setExportProgress({ done: ready, total }),
+    });
+    setExportProgress(null);
     setPrinting(false);
     if (done) setExportAccounts(null);
   };
@@ -74,69 +90,115 @@ const CurrentAccountContent = () => {
 
   if (role === USER_TYPE.CASHIER) return <CurrentAcoountByUserTable />;
   if (!date) return <LoadingState />;
+
+  // Los mismos botones en las dos cabeceras; cambia el orden y cuáles quedan a la vista.
+  const diaryButton = (
+    <Button
+      onClick={handlePrintDiaryLiquidation}
+      disabled={printing}
+      className="gap-2 max-md:min-h-11"
+    >
+      <FileText className="h-4 w-4" /> Exportar Diario
+    </Button>
+  );
+  const liquidationButton = (
+    <Button
+      variant="outline"
+      onClick={handlePrintLiquidationCashier}
+      disabled={printing}
+      className="gap-2 max-md:min-h-11"
+    >
+      <FileDown className="h-4 w-4" /> Exportar Liquidación
+    </Button>
+  );
+  const totalsButton = (
+    <Button
+      variant={'outline'}
+      onClick={() => {
+        setPrintTotalsKey((k) => k + 1);
+        setOpenPrintTotals(true);
+      }}
+      disabled={printing}
+      className="gap-2 max-md:min-h-11"
+    >
+      <CreditCard className="h-4 w-4" /> Exportar Cobros y Pagos
+    </Button>
+  );
+  const summaryButton = (
+    <Button
+      variant={'outline'}
+      onClick={() => {
+        setDailySummaryKey((k) => k + 1);
+        setOpenDailySummary(true);
+      }}
+      disabled={printing}
+      className="gap-2 max-md:min-h-11"
+    >
+      <BarChart2 className="h-4 w-4" /> Resumen Cuenta Corriente
+    </Button>
+  );
+  const subtotalsButton = (
+    <Button
+      variant={'outline'}
+      onClick={() => {
+        setSubtotalsKey((k) => k + 1);
+        setOpenSubtotals(true);
+      }}
+      disabled={printing}
+      className="gap-2 max-md:min-h-11"
+    >
+      <List className="h-4 w-4" /> Exportar Subtotales
+    </Button>
+  );
+  const generateButton = role !== USER_TYPE.ADMIN && (
+    <Button
+      variant={'outline'}
+      onClick={handleGenerateLiquidation}
+      className="gap-2 max-md:min-h-11"
+    >
+      <Wallet className="h-4 w-4" /> Generar Liquidación
+    </Button>
+  );
+  const updateButton = (
+    <Button
+      variant={'outline'}
+      onClick={handleUpdateCurrentAccount}
+      className="gap-2 w-full max-md:min-h-11"
+    >
+      <RefreshCw className="h-4 w-4" /> Actualizar
+    </Button>
+  );
+
   return (
     <PageWrapper>
       <HeaderSection title={'Cuenta Corriente'}>
         <IsRoleCashier role={role}>
-          <Box className={'flex flex-col gap-2'}>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <Button onClick={handlePrintDiaryLiquidation} disabled={printing} className="gap-2">
-                <FileText className="h-4 w-4" /> Exportar Diario
-              </Button>
-              <Button
-                variant="outline"
-                onClick={handlePrintLiquidationCashier}
-                disabled={printing}
-                className="gap-2"
-              >
-                <FileDown className="h-4 w-4" /> Exportar Liquidación
-              </Button>
-              <Button
-                variant={'outline'}
-                onClick={() => {
-                  setPrintTotalsKey((k) => k + 1);
-                  setOpenPrintTotals(true);
-                }}
-                disabled={printing}
-                className="gap-2"
-              >
-                <CreditCard className="h-4 w-4" /> Exportar Cobros y Pagos
-              </Button>
-              <Button
-                variant={'outline'}
-                onClick={() => {
-                  setDailySummaryKey((k) => k + 1);
-                  setOpenDailySummary(true);
-                }}
-                disabled={printing}
-                className="gap-2"
-              >
-                <BarChart2 className="h-4 w-4" /> Resumen Cuenta Corriente
-              </Button>
-              <Button
-                variant={'outline'}
-                onClick={() => {
-                  setSubtotalsKey((k) => k + 1);
-                  setOpenSubtotals(true);
-                }}
-                disabled={printing}
-                className="gap-2"
-              >
-                <List className="h-4 w-4" /> Exportar Subtotales
-              </Button>
-              {role !== USER_TYPE.ADMIN && (
-                <Button variant={'outline'} onClick={handleGenerateLiquidation} className="gap-2">
-                  <Wallet className="h-4 w-4" /> Generar Liquidación
-                </Button>
-              )}
-            </div>
-            <Button
-              variant={'outline'}
-              onClick={handleUpdateCurrentAccount}
-              className="gap-2 w-full"
-            >
-              <RefreshCw className="h-4 w-4" /> Actualizar
-            </Button>
+          <Box className={'flex flex-col gap-2 max-md:w-full'}>
+            {isMobile ? (
+              <>
+                {generateButton}
+                {liquidationButton}
+                {updateButton}
+                <MoreActions>
+                  {diaryButton}
+                  {totalsButton}
+                  {summaryButton}
+                  {subtotalsButton}
+                </MoreActions>
+              </>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {diaryButton}
+                  {liquidationButton}
+                  {totalsButton}
+                  {summaryButton}
+                  {subtotalsButton}
+                  {generateButton}
+                </div>
+                {updateButton}
+              </>
+            )}
           </Box>
         </IsRoleCashier>
       </HeaderSection>
@@ -150,6 +212,7 @@ const CurrentAccountContent = () => {
             accounts={exportAccounts}
             groups={groups ?? []}
             exporting={printing}
+            progress={exportProgress}
             onExport={handleExportPicked}
             onClose={() => setExportAccounts(null)}
           />

@@ -73,9 +73,12 @@ export const renderLiquidationImage = (lines: ImageLine[]): Promise<Blob> => {
   }
 
   return new Promise((resolve, reject) =>
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('No se pudo generar la imagen'))),
-      'image/png'
-    )
+    canvas.toBlob((blob) => {
+      // Con muchos pasadores, soltar la memoria del canvas sin esperar al recolector (iOS).
+      canvas.width = 0;
+      canvas.height = 0;
+      if (blob) resolve(blob);
+      else reject(new Error('No se pudo generar la imagen'));
+    }, 'image/png')
   );
 };

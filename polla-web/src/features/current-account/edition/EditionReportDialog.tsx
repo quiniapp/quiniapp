@@ -15,6 +15,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -26,7 +27,10 @@ import {
   downloadDailyAccountsPDF,
   downloadDailySummaryPDF,
 } from '@/functions/current-account/accountTablePDF';
-import type { LiquidationFormat } from '@/functions/current-account/liquidationDelivery';
+import {
+  type LiquidationFormat,
+  preparingLabel,
+} from '@/functions/current-account/liquidationDelivery';
 import {
   type LiquidationSlipSheet,
   prepareLiquidationSlips,
@@ -47,6 +51,8 @@ import {
 } from '@/lib/editionAccount';
 import { groupFileLabel, pollaDailyReportName, pollaDailyReportTitle } from '@/lib/exportNames';
 import { todayIso } from '@/lib/dates';
+import { MOBILE_CHECKBOX, MOBILE_FIELD } from '@/lib/mobileForm';
+import { cn } from '@/lib/utils';
 import {
   fetchEditionAccounts,
   fetchEditionTotals,
@@ -217,8 +223,9 @@ export const EditionReportDialog = ({
       toast.error('Ninguna edición tiene pasadores con movimiento');
       return false;
     }
-    return delivery.run(() =>
+    return delivery.run((onProgress) =>
       prepareLiquidationSlips({
+        onProgress,
         sheets,
         zipName: liquidationZipName({ kind: 'range', from, to }, zipGroupFilter),
         format,
@@ -242,7 +249,7 @@ export const EditionReportDialog = ({
     const date = edition.end_date;
 
     if (kind === 'daily' || kind === 'summary') {
-      await downloadDailyAccountsPDF({
+      return downloadDailyAccountsPDF({
         date,
         rows: views,
         title: kind === 'summary' ? 'Resumen Cuenta Corriente' : pollaDailyReportTitle({ special }),
@@ -259,7 +266,6 @@ export const EditionReportDialog = ({
               })
             : undefined,
       });
-      return true;
     }
 
     const orgName = await fetchOrganizationName(organizationId);
@@ -272,28 +278,26 @@ export const EditionReportDialog = ({
     ).map((e) => ({ nombre: e.name, monto: Number(e.amount) }));
 
     if (kind === 'collections') {
-      await printDailyTotalsTicket({
+      return printDailyTotalsTicket({
         data: views,
         date,
         orgName,
         groupName,
         expenses,
-        periodText: title,
-        fileTag,
-      });
-    } else {
-      await printSubtotalsDayTicket({
-        data: views,
-        date,
-        orgName,
-        groupName,
-        expenses,
-        percentage: Number(percentage) || 0,
         periodText: title,
         fileTag,
       });
     }
-    return true;
+    return printSubtotalsDayTicket({
+      data: views,
+      date,
+      orgName,
+      groupName,
+      expenses,
+      percentage: Number(percentage) || 0,
+      periodText: title,
+      fileTag,
+    });
   };
 
   const printMany = async () => {
@@ -325,7 +329,7 @@ export const EditionReportDialog = ({
     }
 
     if (kind === 'daily' || kind === 'summary') {
-      await downloadDailySummaryPDF({
+      return downloadDailySummaryPDF({
         from,
         to,
         totals,
@@ -339,11 +343,10 @@ export const EditionReportDialog = ({
           }),
         }),
       });
-      return true;
     }
     const orgName = await fetchOrganizationName(organizationId);
     if (kind === 'collections') {
-      await printRangeTotalsTicket({
+      return printRangeTotalsTicket({
         dailyTotals: totals,
         date_from: from,
         date_to: to,
@@ -351,17 +354,15 @@ export const EditionReportDialog = ({
         orgName,
         groupName,
       });
-    } else {
-      await printSubtotalsRangeTicket({
-        dailySummary: totals,
-        date_from: from,
-        date_to: to,
-        orgName,
-        groupName,
-        percentage: Number(percentage) || 0,
-      });
     }
-    return true;
+    return printSubtotalsRangeTicket({
+      dailySummary: totals,
+      date_from: from,
+      date_to: to,
+      orgName,
+      groupName,
+      percentage: Number(percentage) || 0,
+    });
   };
 
   const handlePrint = async () => {
@@ -382,8 +383,9 @@ export const EditionReportDialog = ({
       setPrinting(true);
       // La fecha de la liquidación sale de todos los pasadores de la edición.
       const date = editionLiquidationDate(picking ?? selected, item.liquidated_at);
-      const done = await delivery.run(() =>
+      const done = await delivery.run((onProgress) =>
         prepareLiquidationSlips({
+          onProgress,
           sheets: selected.map((row) => ({
             account: editionAccountView(row, edition),
             cashierCode: cashierCode(row),
@@ -434,6 +436,7 @@ export const EditionReportDialog = ({
         actionLabel={exportActionLabel}
         busyLabel="Exportando…"
         busy={printing || delivery.busy}
+        progress={delivery.progress}
         format={format}
         onFormatChange={setFormat}
         onSelectionChange={delivery.reset}
@@ -444,57 +447,74 @@ export const EditionReportDialog = ({
     );
   }
 
+  /** Mientras se genera no se cambia lo que se exporta ni se cierra. */
+  const working = printing || delivery.busy;
+
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-[95vw] overflow-y-auto sm:max-w-[480px]">
-        <DialogHeader>
-          <DialogTitle>{copy.title}</DialogTitle>
+    <Dialog open onOpenChange={(next) => !next && !working && onClose()}>
+      <DialogContent mobileFull className="max-h-[90vh] max-w-[95vw] sm:max-w-[480px]">
+        <DialogHeader className="shrink-0">
+          <DialogTitle className="max-md:pr-8">{copy.title}</DialogTitle>
           <DialogDescription>{copy.description}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-4">
+        <DialogBody className="-m-1 flex flex-col gap-4 p-1">
           <ModeToggle<Scope>
             id="edition-report-scope"
             value={scope}
             onChange={setScope}
             options={SCOPE_OPTIONS}
+            disabled={working}
           />
           {kind === 'liquidation' && (
-            <LiquidationFormatToggle
-              value={format}
-              onChange={setFormat}
-              disabled={printing || delivery.busy}
-            />
+            <LiquidationFormatToggle value={format} onChange={setFormat} disabled={working} />
           )}
-          {hasGroup && <GroupSelect groups={groups} value={groupId} onChange={setGroupId} />}
+          {hasGroup && (
+            <GroupSelect groups={groups} value={groupId} onChange={setGroupId} disabled={working} />
+          )}
 
           {many ? (
             <>
               <div className="grid grid-cols-2 gap-3">
-                <DateField id="edition-report-from" label="Desde" value={from} onChange={setFrom} />
-                <DateField id="edition-report-to" label="Hasta" value={to} onChange={setTo} />
+                <DateField
+                  id="edition-report-from"
+                  label="Desde"
+                  value={from}
+                  onChange={setFrom}
+                  disabled={working}
+                />
+                <DateField
+                  id="edition-report-to"
+                  label="Hasta"
+                  value={to}
+                  onChange={setTo}
+                  disabled={working}
+                />
               </div>
               {inRange.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No hay ediciones en ese rango.</p>
               ) : (
                 <ul
-                  className="max-h-48 overflow-y-auto rounded-md border p-2"
+                  className="max-h-48 shrink-0 overflow-y-auto rounded-md border p-2"
                   aria-label="Ediciones"
                 >
                   {inRange.map((entry) => {
                     const id = entry.edition.polla_edition_id;
                     return (
-                      <li key={id} className="flex items-center gap-2 py-1">
+                      <li key={id} className="flex items-center gap-2 py-1 max-md:py-0">
                         <Checkbox
+                          className={MOBILE_CHECKBOX}
                           id={`edition-pick-${id}`}
                           checked={!unchecked.has(id)}
                           onCheckedChange={(on) => toggle(id, on === true)}
+                          disabled={working}
                         />
                         <Label
                           htmlFor={`edition-pick-${id}`}
-                          className="min-w-0 flex-1 cursor-pointer truncate font-normal"
+                          className="min-w-0 flex-1 cursor-pointer font-normal max-md:min-h-11"
                         >
-                          {titleOf(entry)}
+                          {/* `truncate` no dibuja "…" en el Label, que es flex. */}
+                          <span className="min-w-0 truncate">{titleOf(entry)}</span>
                         </Label>
                       </li>
                     );
@@ -512,7 +532,7 @@ export const EditionReportDialog = ({
               <Input
                 id="edition-report-percentage"
                 inputMode="decimal"
-                className="w-28"
+                className={cn('w-28', MOBILE_FIELD)}
                 value={percentage}
                 onChange={(e) => setPercentage(e.target.value.replace(/[^\d.]/g, ''))}
               />
@@ -526,23 +546,26 @@ export const EditionReportDialog = ({
               organizationId={organizationId}
             />
           )}
-        </div>
+        </DialogBody>
 
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+        <DialogFooter className="shrink-0">
+          <Button type="button" variant="outline" onClick={onClose} disabled={working}>
             Cancelar
           </Button>
           <Button
             type="button"
             onClick={delivery.pending ? handleShare : handlePrint}
-            disabled={printing || delivery.busy}
+            disabled={working}
           >
-            {printing || delivery.busy
-              ? 'Generando…'
+            {working
+              ? preparingLabel(delivery.progress, 'Generando…')
               : delivery.pending
                 ? 'Compartir'
                 : copy.action}
           </Button>
+          <span role="status" aria-live="polite" className="sr-only">
+            {delivery.progress ? preparingLabel(delivery.progress, 'Generando…') : ''}
+          </span>
         </DialogFooter>
       </DialogContent>
     </Dialog>

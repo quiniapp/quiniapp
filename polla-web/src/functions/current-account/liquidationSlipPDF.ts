@@ -9,6 +9,7 @@ import {
   zipRootFolder,
   type ZipGroup,
 } from '@/lib/liquidationZip';
+import { yieldToMain } from '@/lib/yieldToMain';
 import type { LiquidationFormat, PreparedLiquidation } from './liquidationDelivery';
 import { renderLiquidationImage } from './liquidationImage';
 import { PdfDoc, addFooterPageNumbers, getPDFDeps, lastTableY } from './pdf-shared';
@@ -147,6 +148,8 @@ export async function prepareLiquidationSlips(params: {
   format: LiquidationFormat;
   /** Edición especial: los archivos llevan `polla_plus_`, igual que `zipName`. */
   special?: boolean;
+  /** Pasadores (hojas) ya preparados. */
+  onProgress?: (done: number, total: number) => void;
 }): Promise<PreparedLiquidation | null> {
   if (params.sheets.length === 0) return null;
 
@@ -168,8 +171,6 @@ export async function prepareLiquidationSlips(params: {
 
   const files: PreparedLiquidation['files'] = [];
   for (const [index, { path, item }] of entries.entries()) {
-    // Cede el hilo para que se pinte "Exportando…" en exportes grandes.
-    if (index > 0) await new Promise((resolve) => setTimeout(resolve, 0));
     const blob =
       params.format === 'image'
         ? await renderLiquidationImage(
@@ -177,6 +178,9 @@ export async function prepareLiquidationSlips(params: {
           )
         : (await buildLiquidationSlipPDF(item.account, item.headerLabel)).output('blob');
     files.push({ path, blob });
+    params.onProgress?.(index + 1, entries.length);
+    // Deja pintar el avance antes de la hoja siguiente.
+    await yieldToMain();
   }
   return { zipName: params.zipName, format: params.format, files };
 }

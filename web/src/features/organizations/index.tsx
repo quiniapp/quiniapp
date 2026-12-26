@@ -244,7 +244,8 @@ const OrganizationsContent = () => {
       {/* Dialog Crear */}
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+          {/* px en celular: el título largo quedaba debajo del área táctil de la X */}
+          <DialogHeader className="max-md:px-6">
             <DialogTitle>Nueva Organización con Capitalista</DialogTitle>
             <DialogDescription>
               Ingresa los datos de la organización y del usuario Capitalista
